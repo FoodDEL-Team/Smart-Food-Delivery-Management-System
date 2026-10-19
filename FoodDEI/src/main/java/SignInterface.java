@@ -146,6 +146,7 @@ public class SignInterface extends javax.swing.JFrame {
         String password = new String(passwordChars);
         java.util.Arrays.fill(passwordChars, '\0');
         signInButton.setEnabled(false);
+        signUpButton.setEnabled(false);
 
         new javax.swing.SwingWorker<String, Void>() {
             @Override
@@ -156,6 +157,7 @@ public class SignInterface extends javax.swing.JFrame {
             @Override
             protected void done() {
                 signInButton.setEnabled(true);
+                signUpButton.setEnabled(true);
                 try {
                     String name = get();
                     if (name == null) {
@@ -229,7 +231,7 @@ public class SignInterface extends javax.swing.JFrame {
     private void signUpButtonActionPerformed(
             java.awt.event.ActionEvent evt) {
 
-        SignUpInterface signUpInterface = new SignUpInterface();
+        SignUpInterface signUpInterface = new SignUpInterface(this);
         signUpInterface.setLocationRelativeTo(this);
         setVisible(false);
         signUpInterface.setVisible(true);
