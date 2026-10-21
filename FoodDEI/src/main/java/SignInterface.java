@@ -148,9 +148,9 @@ public class SignInterface extends javax.swing.JFrame {
         signInButton.setEnabled(false);
         signUpButton.setEnabled(false);
 
-        new javax.swing.SwingWorker<String, Void>() {
+        new javax.swing.SwingWorker<User, Void>() {
             @Override
-            protected String doInBackground() throws Exception {
+            protected User doInBackground() throws Exception {
                 return authenticate(email, password);
             }
 
@@ -159,8 +159,8 @@ public class SignInterface extends javax.swing.JFrame {
                 signInButton.setEnabled(true);
                 signUpButton.setEnabled(true);
                 try {
-                    String name = get();
-                    if (name == null) {
+                    User user = get();
+                    if (user == null) {
                         JOptionPane.showMessageDialog(
                                 SignInterface.this,
                                 "Invalid email or password.",
@@ -171,13 +171,13 @@ public class SignInterface extends javax.swing.JFrame {
                         return;
                     }
 
-                    JOptionPane.showMessageDialog(
-                            SignInterface.this,
-                            "Sign-in successful. Welcome, " + name + ".",
-                            "Signed In",
-                            JOptionPane.INFORMATION_MESSAGE
-                    );
                     passwordField.setText("");
+                    setVisible(false);
+                    if ("Manager".equals(user.getRole())) {
+                        new ManagerDashboard(user, SignInterface.this).setVisible(true);
+                    } else {
+                        new CustomerBrowseInterface(user, SignInterface.this).setVisible(true);
+                    }
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                     showSignInError("Sign-in was interrupted. Please try again.");
@@ -191,8 +191,8 @@ public class SignInterface extends javax.swing.JFrame {
         }.execute();
     }
 
-    private String authenticate(String email, String password) throws SQLException {
-        String sql = "SELECT name, password_hash FROM users WHERE email = ?";
+    private User authenticate(String email, String password) throws SQLException {
+        String sql = "SELECT user_id, name, role, password_hash FROM users WHERE email = ?";
         try (Connection connection = DBConnection.connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, email);
@@ -208,8 +208,8 @@ public class SignInterface extends javax.swing.JFrame {
 
                 try {
                     return org.mindrot.jbcrypt.BCrypt.checkpw(password, storedHash)
-                            ? results.getString("name")
-                            : null;
+                            ? new User(results.getInt("user_id"), results.getString("name"),
+                                    email, results.getString("role")) : null;
                 } catch (IllegalArgumentException invalidHash) {
                     // Treat malformed/non-BCrypt hashes as invalid credentials.
                     return null;

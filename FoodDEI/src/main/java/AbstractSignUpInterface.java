@@ -15,7 +15,6 @@ import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 
-/** Shared form and persistence behavior for the concrete account signup screens. */
 public abstract class AbstractSignUpInterface extends JFrame {
     private final SignUpInterface roleSelector;
     private final String role;
@@ -32,13 +31,7 @@ public abstract class AbstractSignUpInterface extends JFrame {
         this.role = role;
         this.roleSelector = roleSelector;
         setTitle(role + " Sign Up");
-        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-        addWindowListener(new java.awt.event.WindowAdapter() {
-            @Override
-            public void windowClosing(java.awt.event.WindowEvent event) {
-                returnToRoleSelector();
-            }
-        });
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         addField("Full name:", nameField);
         addField("Email:", emailField);
         addField("Password:", passwordField);

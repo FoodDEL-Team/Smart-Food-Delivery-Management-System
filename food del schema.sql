@@ -12,11 +12,16 @@ CREATE TABLE users (
 
 CREATE TABLE restaurants (
     restaurant_id SERIAL PRIMARY KEY,
+    manager_id INT NOT NULL,
     name VARCHAR(150) NOT NULL,
     address VARCHAR(255) NOT NULL,
     is_open BOOLEAN NOT NULL DEFAULT TRUE,
     minimum_order DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
     delivery_zone VARCHAR(150) NOT NULL,
+    CONSTRAINT fk_restaurants_manager
+        FOREIGN KEY (manager_id)
+        REFERENCES users (user_id)
+        ON DELETE CASCADE,
     CHECK (minimum_order >= 0)
 );
 

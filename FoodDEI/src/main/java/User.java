@@ -1,19 +1,18 @@
 public class User {
-    private int user_id;
-    private String name;
-    private String email;
-    private String password_hash;
-    private String role;
+    private final int userId;
+    private final String name;
+    private final String email;
+    private final String role;
 
-    public User(int user_id, String name, String email,
-                String password_hash, String role) {
-        this.user_id = user_id;
+    public User(int userId, String name, String email, String role) {
+        this.userId = userId;
         this.name = name;
         this.email = email;
-        this.password_hash = password_hash;
         this.role = role;
     }
-public String getName() {
-    return name;
-}
+
+    public int getUserId() { return userId; }
+    public String getName() { return name; }
+    public String getEmail() { return email; }
+    public String getRole() { return role; }
 }
