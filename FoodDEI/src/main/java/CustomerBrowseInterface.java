@@ -13,21 +13,39 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JButton;
+import javax.swing.JTextField;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import javax.swing.table.DefaultTableModel;
 
 
 public class CustomerBrowseInterface extends JFrame {
     private final SignInterface signIn;
+    private final User customer;
+    private final OrderService orders = new OrderService();
+    private final Map<Integer, Integer> cart = new LinkedHashMap<Integer, Integer>();
+    private final Map<Integer, String> cartNames = new LinkedHashMap<Integer, String>();
+    private final Map<Integer, BigDecimal> cartPrices = new LinkedHashMap<Integer, BigDecimal>();
+    private Integer cartRestaurantId;
+    private final DefaultTableModel cartModel = new DefaultTableModel(
+            new Object[] { "Item ID", "Item", "Quantity", "Subtotal" }, 0) {
+        @Override public boolean isCellEditable(int row, int column) { return false; }
+    };
+    private final JLabel cartTotal = new JLabel("Estimated total: 0.00");
     private final DefaultListModel<Restaurant> restaurantModel = new DefaultListModel<Restaurant>();
     private final JList<Restaurant> restaurantList = new JList<Restaurant>(restaurantModel);
     private final JLabel details = new JLabel("Choose a restaurant to view its menu.");
     private final DefaultTableModel menuModel = new DefaultTableModel(
-            new Object[] { "Menu Item", "Price" }, 0) {
+            new Object[] { "Item ID", "Menu Item", "Price" }, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
 
     public CustomerBrowseInterface(User customer, SignInterface signIn) {
         this.signIn = signIn;
+        this.customer = customer;
         setTitle("Restaurants and Menus");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLayout(new BorderLayout(8, 8));
@@ -37,10 +55,34 @@ public class CustomerBrowseInterface extends JFrame {
         JPanel center = new JPanel(new BorderLayout(6, 6));
         center.add(details, BorderLayout.NORTH);
         center.add(new JScrollPane(menuTable), BorderLayout.CENTER);
+        JPanel shopping = new JPanel(new BorderLayout(6, 6));
+        JPanel itemActions = new JPanel();
+        JSpinner quantity = new JSpinner(new SpinnerNumberModel(1, 1, Integer.MAX_VALUE, 1));
+        quantity.setEditor(new JSpinner.NumberEditor(quantity, "0"));
+        JButton addItem = new JButton("Add to Cart");
+        itemActions.add(new JLabel("Quantity:")); itemActions.add(quantity); itemActions.add(addItem);
+        shopping.add(itemActions, BorderLayout.NORTH);
+        JTable cartTable = new JTable(cartModel);
+        JScrollPane cartScroll = new JScrollPane(cartTable);
+        cartScroll.setPreferredSize(new java.awt.Dimension(500, 120));
+        shopping.add(cartScroll, BorderLayout.CENTER);
+        JPanel checkout = new JPanel(new GridLayout(0, 2, 6, 6));
+        JTextField address = new JTextField();
+        JTextField zone = new JTextField();
+        JButton removeItem = new JButton("Remove Selected Item");
+        JButton placeOrder = new JButton("Place Order");
+        checkout.add(new JLabel("Delivery address (street / building):")); checkout.add(address);
+        checkout.add(new JLabel("Your delivery area:")); checkout.add(zone);
+        checkout.add(cartTotal); checkout.add(removeItem);
+        checkout.add(new JLabel("Final prices are checked at checkout.")); checkout.add(placeOrder);
+        shopping.add(checkout, BorderLayout.SOUTH);
+        center.add(shopping, BorderLayout.SOUTH);
         add(center, BorderLayout.CENTER);
         JButton signOut = new JButton("Sign Out");
         JPanel bottom = new JPanel(new GridLayout(1, 1));
         bottom.add(signOut);
+        JButton myOrders = new JButton("My Orders");
+        bottom.add(myOrders);
         add(bottom, BorderLayout.SOUTH);
         restaurantList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) loadMenu();
@@ -49,7 +91,49 @@ public class CustomerBrowseInterface extends JFrame {
             dispose();
             signIn.setVisible(true);
         });
-        setSize(700, 440);
+        addItem.addActionListener(event -> {
+            int row = menuTable.getSelectedRow();
+            Restaurant restaurant = restaurantList.getSelectedValue();
+            if (row < 0 || restaurant == null) { showError("Select a menu item first."); return; }
+            if (cartRestaurantId != null && cartRestaurantId != restaurant.id) {
+                showError("Remove the items in your cart before ordering from another restaurant."); return;
+            }
+            try {
+                String entered = ((JSpinner.DefaultEditor) quantity.getEditor()).getTextField().getText().trim();
+                if (!entered.matches("[0-9]+")) throw new IllegalArgumentException();
+                quantity.commitEdit();
+                int count = ((Number) quantity.getValue()).intValue();
+                int id = ((Number) menuModel.getValueAt(row, 0)).intValue();
+                int combined = Math.addExact(cart.containsKey(id) ? cart.get(id) : 0, count);
+                if (count <= 0) throw new IllegalArgumentException();
+                cart.put(id, combined);
+                cartNames.put(id, (String) menuModel.getValueAt(row, 1));
+                cartPrices.put(id, (BigDecimal) menuModel.getValueAt(row, 2));
+                cartRestaurantId = restaurant.id;
+                refreshCart();
+            } catch (java.text.ParseException | IllegalArgumentException | ArithmeticException ex) {
+                showError("Enter a valid positive whole quantity within the supported range.");
+            }
+        });
+        removeItem.addActionListener(event -> {
+            int row = cartTable.getSelectedRow();
+            if (row < 0) { showError("Select an item in your cart."); return; }
+            int id = ((Number) cartModel.getValueAt(row, 0)).intValue();
+            cart.remove(id); cartNames.remove(id); cartPrices.remove(id);
+            if (cart.isEmpty()) cartRestaurantId = null;
+            refreshCart();
+        });
+        placeOrder.addActionListener(event -> {
+            try {
+                int id = orders.placeOrder(customer, cartRestaurantId == null ? 0 : cartRestaurantId,
+                        cart, address.getText(), zone.getText());
+                cart.clear(); cartNames.clear(); cartPrices.clear(); cartRestaurantId = null;
+                refreshCart();
+                JOptionPane.showMessageDialog(this, "Order #" + id + " placed successfully. Status: Pending.");
+            } catch (IllegalArgumentException | SQLException ex) { showError(ex.getMessage()); }
+        });
+        myOrders.addActionListener(event -> new CustomerOrdersInterface(customer, orders).setVisible(true));
+        setSize(950, 700);
         setLocationRelativeTo(null);
         loadRestaurants();
     }
@@ -84,18 +168,29 @@ public class CustomerBrowseInterface extends JFrame {
                 + escape(restaurant.address) + " &nbsp; | &nbsp; Delivery zone: "
                 + escape(restaurant.zone) + " &nbsp; | &nbsp; Minimum order: "
                 + escape(restaurant.minimumOrder) + "</html>");
-        String sql = "SELECT name, price FROM menu_items WHERE restaurant_id = ? "
+        String sql = "SELECT item_id, name, price FROM menu_items WHERE restaurant_id = ? "
                 + "AND is_available = TRUE ORDER BY name";
         try (Connection connection = DBConnection.connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, restaurant.id);
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) menuModel.addRow(new Object[] {
-                        result.getString("name"), result.getBigDecimal("price") });
+                        result.getInt("item_id"), result.getString("name"), result.getBigDecimal("price") });
             }
         } catch (SQLException ex) {
             showError("Could not load menu: " + ex.getMessage());
         }
+    }
+
+    private void refreshCart() {
+        cartModel.setRowCount(0);
+        BigDecimal total = new BigDecimal("0.00");
+        for (Map.Entry<Integer, Integer> item : cart.entrySet()) {
+            BigDecimal subtotal = cartPrices.get(item.getKey()).multiply(BigDecimal.valueOf(item.getValue()));
+            cartModel.addRow(new Object[] { item.getKey(), cartNames.get(item.getKey()), item.getValue(), subtotal });
+            total = total.add(subtotal);
+        }
+        cartTotal.setText("Estimated total: " + total.toPlainString());
     }
 
     private String escape(String value) {

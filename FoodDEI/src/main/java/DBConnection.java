@@ -7,11 +7,11 @@ public class DBConnection {
     public static Connection connect() throws SQLException {
         String url = System.getenv("FOODDEI_DB_URL");
         if (url == null || url.trim().isEmpty()) {
-            url = "jdbc:postgresql://localhost:5432/Food%20Delivery";
+            url = "jdbc:postgresql://localhost:5432/Food%20Del";
         }
 
-        String user = "postgres";
-        String password = "123456";
+        String user = "karim";
+        String password = "123123123";
         return DriverManager.getConnection(url, user, password);
     }
 
