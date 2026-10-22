@@ -69,10 +69,14 @@ public class CustomerBrowseInterface extends JFrame {
         JPanel checkout = new JPanel(new GridLayout(0, 2, 6, 6));
         JTextField address = new JTextField();
         JTextField zone = new JTextField();
+        JComboBox<String> pricing = new JComboBox<String>(new String[] {
+            "Normal Pricing", "Peak-Hour Pricing", "Express Delivery Pricing", "Promotional Pricing" });
         JButton removeItem = new JButton("Remove Selected Item");
         JButton placeOrder = new JButton("Place Order");
         checkout.add(new JLabel("Delivery address (street / building):")); checkout.add(address);
         checkout.add(new JLabel("Your delivery area:")); checkout.add(zone);
+        checkout.add(new JLabel("Pricing strategy:")); checkout.add(pricing);
+        checkout.add(new JLabel("Payment method:")); checkout.add(new JLabel("Cash"));
         checkout.add(cartTotal); checkout.add(removeItem);
         checkout.add(new JLabel("Final prices are checked at checkout.")); checkout.add(placeOrder);
         shopping.add(checkout, BorderLayout.SOUTH);
@@ -126,10 +130,11 @@ public class CustomerBrowseInterface extends JFrame {
         placeOrder.addActionListener(event -> {
             try {
                 int id = orders.placeOrder(customer, cartRestaurantId == null ? 0 : cartRestaurantId,
-                        cart, address.getText(), zone.getText());
+                        cart, address.getText(), zone.getText(), (String) pricing.getSelectedItem());
                 cart.clear(); cartNames.clear(); cartPrices.clear(); cartRestaurantId = null;
                 refreshCart();
-                JOptionPane.showMessageDialog(this, "Order #" + id + " placed successfully. Status: Pending.");
+                JOptionPane.showMessageDialog(this, "Order #" + id + " placed successfully. Status: Pending. "
+                        + "The delivery fee and final bill will be updated when the restaurant enters the delivery distance.");
             } catch (IllegalArgumentException | SQLException ex) { showError(ex.getMessage()); }
         });
         myOrders.addActionListener(event -> new CustomerOrdersInterface(customer, orders).setVisible(true));

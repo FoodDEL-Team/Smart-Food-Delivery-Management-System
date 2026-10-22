@@ -1,5 +1,4 @@
--- Run once against an existing database before launching the updated app.
--- The column stays nullable for restaurants created before ownership was tracked.
+
 ALTER TABLE restaurants
     ADD COLUMN IF NOT EXISTS manager_id INT;
 

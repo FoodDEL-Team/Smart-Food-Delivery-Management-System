@@ -32,6 +32,8 @@ public class DeliveryService {
                         if (r.getObject("driver_id") != null)
                             throw new IllegalArgumentException("This order already has a driver.");
                         orderDistance = r.getDouble("delivery_distance");
+                        if (r.wasNull())
+                            throw new IllegalArgumentException("Set the delivery distance before assigning a driver.");
                         restaurantId = r.getInt("restaurant_id");
                     }
                 }

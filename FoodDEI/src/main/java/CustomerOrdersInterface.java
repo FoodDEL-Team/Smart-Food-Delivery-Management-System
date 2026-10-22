@@ -10,7 +10,7 @@ public class CustomerOrdersInterface extends JFrame {
     private final User customer;
     private final OrderService service;
     private final DefaultTableModel model = new DefaultTableModel(
-            new Object[] { "Order ID", "Restaurant", "Status", "Delivery Address", "Total" }, 0) {
+            new Object[] { "Order ID", "Restaurant", "Status", "Delivery Address", "Pricing", "Delivery Fee", "Discount", "Final Bill", "Payment" }, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     public CustomerOrdersInterface(User customer, OrderService service) {
@@ -51,7 +51,8 @@ public class CustomerOrdersInterface extends JFrame {
             java.util.List<OrderService.OrderSummary> orders = service.listOrders(customer);
             model.setRowCount(0);
             for (OrderService.OrderSummary order : orders)
-                model.addRow(new Object[] { order.id, order.restaurant, order.status, order.address, order.total });
+                model.addRow(new Object[] { order.id, order.restaurant, order.status, order.address,
+                        order.pricingStrategy, order.deliveryFee, order.discount, order.total, order.paymentStatus });
         } catch (SQLException ex) { showError(ex); }
     }
     private void showError(Exception ex) {

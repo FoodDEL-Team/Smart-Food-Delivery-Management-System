@@ -8,8 +8,9 @@ import javax.swing.table.DefaultTableModel;
 public class DeliveryInterface extends JFrame {
     private final User manager;
     private final DeliveryService service = new DeliveryService();
+    private final PaymentService payments = new PaymentService();
     private final DefaultTableModel orders = tableModel(new String[] {
-        "Order ID", "Restaurant", "Customer", "Status", "Driver", "Distance (km)" });
+        "Order ID", "Restaurant", "Customer", "Status", "Driver", "Distance (km)", "Final Bill", "Payment" });
     private final DefaultTableModel drivers = tableModel(new String[] {
         "Driver ID", "Name", "Phone", "Vehicle", "Status", "Distance to restaurant (km)", "Speed (km/h)", "Max distance (km)", "Restaurant ID" });
     private final JTable orderTable = new JTable(orders);
@@ -29,7 +30,8 @@ public class DeliveryInterface extends JFrame {
         JButton assign = new JButton("Assign Driver");
         JButton change = new JButton("Update Status");
         JButton distance = new JButton("Set Delivery Distance");
-        actions.add(strategy); actions.add(assign); actions.add(status); actions.add(change); actions.add(distance);
+        JButton payment = new JButton("Record Cash Payment");
+        actions.add(strategy); actions.add(assign); actions.add(status); actions.add(change); actions.add(distance); actions.add(payment);
         orderPanel.add(actions, BorderLayout.SOUTH);
         tabs.addTab("Orders", orderPanel);
         JPanel driverPanel = new JPanel(new BorderLayout());
@@ -60,6 +62,7 @@ public class DeliveryInterface extends JFrame {
             } catch (SQLException | IllegalArgumentException ex) { error(ex); }
         });
         distance.addActionListener(e -> setDistance());
+        payment.addActionListener(e -> recordCashPayment());
         setSize(1100, 500);
         setLocationRelativeTo(null);
         reload();
@@ -81,14 +84,15 @@ public class DeliveryInterface extends JFrame {
         try (Connection c = DBConnection.connect()) {
             orders.setRowCount(0);
             try (PreparedStatement s = c.prepareStatement(
-                    "SELECT o.order_id, r.name, u.name, o.status, d.name, o.delivery_distance "
+                    "SELECT o.order_id, r.name, u.name, o.status, d.name, o.delivery_distance, o.total_amount, p.status "
                     + "FROM orders o JOIN restaurants r ON r.restaurant_id=o.restaurant_id "
                     + "JOIN users u ON u.user_id=o.user_id LEFT JOIN drivers d ON d.driver_id=o.driver_id "
+                    + "LEFT JOIN payments p ON p.order_id=o.order_id "
                     + "WHERE r.manager_id=? ORDER BY o.order_id DESC")) {
                 s.setInt(1, manager.getUserId());
                 try (ResultSet r = s.executeQuery()) {
                     while (r.next()) orders.addRow(new Object[] {
-                        r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getBigDecimal(6) });
+                        r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getBigDecimal(6), r.getBigDecimal(7), r.getString(8) });
                 }
             }
             drivers.setRowCount(0);
@@ -101,18 +105,53 @@ public class DeliveryInterface extends JFrame {
         } catch (SQLException ex) { error(ex); }
     }
 
+    private void recordCashPayment() {
+        try {
+            int id = selectedOrder();
+            String input = JOptionPane.showInputDialog(this, "Cash received for order #" + id + ":");
+            if (input == null) return;
+            BigDecimal amount = new BigDecimal(input.trim()).setScale(2, java.math.RoundingMode.UNNECESSARY);
+            payments.processCash(manager, id, amount);
+            reload();
+        } catch (SQLException | IllegalArgumentException | ArithmeticException ex) { error(ex); }
+    }
+
     private void setDistance() {
         try {
             int id = selectedOrder();
             String input = JOptionPane.showInputDialog(this, "Restaurant to customer distance (km):");
             if (input == null) return;
             BigDecimal distance = number(input, false);
-            try (Connection c = DBConnection.connect(); PreparedStatement s = c.prepareStatement(
-                    "UPDATE orders SET delivery_distance=? WHERE order_id=? AND driver_id IS NULL "
-                    + "AND status IN ('Pending','Confirmed','Preparing','Ready') "
-                    + "AND restaurant_id IN (SELECT restaurant_id FROM restaurants WHERE manager_id=?)")) {
-                s.setBigDecimal(1, distance); s.setInt(2, id); s.setInt(3, manager.getUserId());
-                if (s.executeUpdate() != 1) throw new IllegalArgumentException("Set the distance before assigning a driver.");
+            try (Connection c = DBConnection.connect()) {
+                c.setAutoCommit(false);
+                try {
+                    BigDecimal subtotal;
+                    String pricingName;
+                    try (PreparedStatement s = c.prepareStatement(
+                            "SELECT o.food_subtotal, o.pricing_strategy FROM orders o JOIN restaurants r ON r.restaurant_id=o.restaurant_id "
+                            + "WHERE o.order_id=? AND r.manager_id=? AND o.driver_id IS NULL AND o.status IN ('Pending','Confirmed','Preparing','Ready') FOR UPDATE OF o")) {
+                        s.setInt(1, id); s.setInt(2, manager.getUserId());
+                        try (ResultSet r = s.executeQuery()) {
+                            if (!r.next()) throw new IllegalArgumentException("Set the distance before assigning a driver.");
+                            subtotal = r.getBigDecimal(1); pricingName = r.getString(2);
+                        }
+                    }
+                    PricingStrategy pricing = PricingStrategy.named(pricingName);
+                    BigDecimal fee = PricingStrategy.deliveryCharge(pricingName, distance);
+                    BigDecimal total = pricing.calculate(subtotal, distance);
+                    BigDecimal discount = PricingStrategy.discount(pricingName, subtotal, fee);
+                    try (PreparedStatement s = c.prepareStatement(
+                            "UPDATE orders SET delivery_distance=?, delivery_fee=?, discount_amount=?, total_amount=? WHERE order_id=?")) {
+                        s.setBigDecimal(1, distance); s.setBigDecimal(2, fee); s.setBigDecimal(3, discount);
+                        s.setBigDecimal(4, total); s.setInt(5, id); s.executeUpdate();
+                    }
+                    try (PreparedStatement s = c.prepareStatement("UPDATE payments SET amount=? WHERE order_id=? AND status='Pending'")) {
+                        s.setBigDecimal(1, total); s.setInt(2, id); s.executeUpdate();
+                    }
+                    c.commit();
+                } catch (SQLException | RuntimeException ex) {
+                    c.rollback(); throw ex;
+                }
             }
             reload();
         } catch (SQLException | IllegalArgumentException ex) { error(ex); }

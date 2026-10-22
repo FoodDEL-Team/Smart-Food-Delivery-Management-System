@@ -1,4 +1,4 @@
--- Distances and speeds are entered manually for this student project.
+
 BEGIN;
 ALTER TABLE drivers ADD COLUMN IF NOT EXISTS distance_to_restaurant NUMERIC(8,2);
 ALTER TABLE drivers ADD COLUMN IF NOT EXISTS average_speed NUMERIC(8,2);
