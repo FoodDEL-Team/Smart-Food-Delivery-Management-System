@@ -2,6 +2,9 @@ import java.awt.BorderLayout;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.sql.SQLException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 
 public class CustomerOrdersInterface extends JFrame {
     private final User customer;
@@ -26,6 +29,9 @@ public class CustomerOrdersInterface extends JFrame {
             cancel.setEnabled(row >= 0 && "Pending".equals(model.getValueAt(row, 2)));
         });
         JPanel actions = new JPanel(); actions.add(refresh); actions.add(cancel);
+        JButton notifications = new JButton("My Notifications");
+        actions.add(notifications);
+        notifications.addActionListener(event -> showNotifications());
         add(actions, BorderLayout.SOUTH);
         refresh.addActionListener(event -> reload());
         cancel.addActionListener(event -> {
@@ -50,5 +56,21 @@ public class CustomerOrdersInterface extends JFrame {
     }
     private void showError(Exception ex) {
         JOptionPane.showMessageDialog(this, ex.getMessage(), "Orders", JOptionPane.ERROR_MESSAGE);
+    }
+    private void showNotifications() {
+        DefaultTableModel messages = new DefaultTableModel(new Object[] { "Order", "Message", "Date" }, 0) {
+            public boolean isCellEditable(int row, int column) { return false; }
+        };
+        try (Connection c = DBConnection.connect(); PreparedStatement s = c.prepareStatement(
+                "SELECT n.order_id, n.message, n.created_at FROM notifications n "
+                + "JOIN orders o ON o.order_id=n.order_id WHERE o.user_id=? ORDER BY n.notification_id DESC")) {
+            s.setInt(1, customer.getUserId());
+            try (ResultSet r = s.executeQuery()) {
+                while (r.next()) messages.addRow(new Object[] { r.getInt(1), r.getString(2), r.getTimestamp(3) });
+            }
+            JScrollPane scroll = new JScrollPane(new JTable(messages));
+            scroll.setPreferredSize(new java.awt.Dimension(750, 300));
+            JOptionPane.showMessageDialog(this, scroll, "My Notifications", JOptionPane.PLAIN_MESSAGE);
+        } catch (SQLException ex) { showError(ex); }
     }
 }

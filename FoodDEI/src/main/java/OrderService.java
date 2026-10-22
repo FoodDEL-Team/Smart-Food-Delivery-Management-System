@@ -6,8 +6,13 @@ import java.util.*;
 public class OrderService {
     public interface ConnectionSource { Connection open() throws SQLException; }
     private final ConnectionSource connections;
+    private final NotificationService notifications;
     public OrderService() { this(DBConnection::connect); }
-    public OrderService(ConnectionSource connections) { this.connections = connections; }
+    public OrderService(ConnectionSource connections) { this(connections, new DatabaseNotificationService()); }
+    public OrderService(ConnectionSource connections, NotificationService notifications) {
+        this.connections = connections;
+        this.notifications = notifications;
+    }
 
     public static final class OrderSummary {
         public final int id;
@@ -140,9 +145,10 @@ public class OrderService {
     private static String normalizeZone(String zone) {
         return zone == null ? "" : zone.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
-    private static void recordStatus(Connection c, int id, String status) throws SQLException {
+    private void recordStatus(Connection c, int id, String status) throws SQLException {
         try (PreparedStatement s = c.prepareStatement("INSERT INTO order_status_history (order_id, status) VALUES (?, ?)")) {
             s.setInt(1, id); s.setString(2, status); s.executeUpdate();
         }
+        notifications.send(c, id, "Order #" + id + " status: " + status + ".");
     }
 }

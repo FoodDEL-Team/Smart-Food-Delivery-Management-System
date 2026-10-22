@@ -103,6 +103,7 @@ public class OrderServiceIntegrationTest {
             execute("CREATE TABLE orders (order_id SERIAL PRIMARY KEY, user_id INT REFERENCES users, restaurant_id INT REFERENCES restaurants, status TEXT, delivery_address VARCHAR(255), total_amount NUMERIC(10,2), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
             execute("CREATE TABLE order_items (order_item_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, item_id INT REFERENCES menu_items, quantity INT CHECK (quantity>0), price_at_order NUMERIC(10,2))");
             execute("CREATE TABLE order_status_history (history_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, status TEXT)");
+            execute("CREATE TABLE notifications (notification_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, message TEXT)");
         }
         void cleanup() throws SQLException {
             if (created) try (Connection c = DBConnection.connect(); Statement s = c.createStatement()) {

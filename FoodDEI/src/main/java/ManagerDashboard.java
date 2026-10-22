@@ -49,11 +49,13 @@ public class ManagerDashboard extends JFrame {
         JButton removeItem = new JButton("Remove Menu Item");
         JButton removeRestaurant = new JButton("Remove Restaurant");
         JButton signOut = new JButton("Sign Out");
+        JButton deliveries = new JButton("Orders and Deliveries");
         actions.add(addItem);
         actions.add(toggleItem);
         actions.add(removeItem);
         actions.add(removeRestaurant);
         actions.add(signOut);
+        actions.add(deliveries);
         add(actions, BorderLayout.SOUTH);
 
         restaurants.addActionListener(event -> loadMenu());
@@ -63,6 +65,7 @@ public class ManagerDashboard extends JFrame {
         removeItem.addActionListener(event -> removeMenuItem());
         removeRestaurant.addActionListener(event -> removeRestaurant());
         signOut.addActionListener(event -> signOut());
+        deliveries.addActionListener(event -> new DeliveryInterface(manager).setVisible(true));
 
         setSize(620, 420);
         setLocationRelativeTo(null);
