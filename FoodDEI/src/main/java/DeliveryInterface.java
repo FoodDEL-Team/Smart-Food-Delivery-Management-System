@@ -10,7 +10,7 @@ public class DeliveryInterface extends JFrame {
     private final DeliveryService service = new DeliveryService();
     private final PaymentService payments = new PaymentService();
     private final DefaultTableModel orders = tableModel(new String[] {
-        "Order ID", "Restaurant", "Customer", "Status", "Driver", "Distance (km)", "Final Bill", "Payment" });
+        "Order ID", "Restaurant", "Customer", "Status", "Type", "Driver", "Distance (km)", "Final Bill", "Payment" });
     private final DefaultTableModel drivers = tableModel(new String[] {
         "Driver ID", "Name", "Phone", "Vehicle", "Status", "Distance to restaurant (km)", "Speed (km/h)", "Max distance (km)", "Restaurant ID" });
     private final JTable orderTable = new JTable(orders);
@@ -84,7 +84,7 @@ public class DeliveryInterface extends JFrame {
         try (Connection c = DBConnection.connect()) {
             orders.setRowCount(0);
             try (PreparedStatement s = c.prepareStatement(
-                    "SELECT o.order_id, r.name, u.name, o.status, d.name, o.delivery_distance, o.total_amount, p.status "
+                    "SELECT o.order_id, r.name, u.name, o.status, o.order_type, d.name, o.delivery_distance, o.total_amount, p.status "
                     + "FROM orders o JOIN restaurants r ON r.restaurant_id=o.restaurant_id "
                     + "JOIN users u ON u.user_id=o.user_id LEFT JOIN drivers d ON d.driver_id=o.driver_id "
                     + "LEFT JOIN payments p ON p.order_id=o.order_id "
@@ -92,7 +92,7 @@ public class DeliveryInterface extends JFrame {
                 s.setInt(1, manager.getUserId());
                 try (ResultSet r = s.executeQuery()) {
                     while (r.next()) orders.addRow(new Object[] {
-                        r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getBigDecimal(6), r.getBigDecimal(7), r.getString(8) });
+                        r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getString(6), r.getBigDecimal(7), r.getBigDecimal(8), r.getString(9) });
                 }
             }
             drivers.setRowCount(0);

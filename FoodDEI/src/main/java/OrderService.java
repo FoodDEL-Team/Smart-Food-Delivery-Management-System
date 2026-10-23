@@ -16,25 +16,38 @@ public class OrderService {
 
     public static final class OrderSummary {
         public final int id;
-        public final String restaurant, status, address, paymentStatus, pricingStrategy;
+        public final String restaurant, status, address, paymentStatus, pricingStrategy, orderType;
         public final BigDecimal total, deliveryFee, discount;
         public OrderSummary(int id, String restaurant, String status, String address, BigDecimal total,
-                            BigDecimal deliveryFee, BigDecimal discount, String paymentStatus, String pricingStrategy) {
+                            BigDecimal deliveryFee, BigDecimal discount, String paymentStatus, String pricingStrategy,
+                            String orderType) {
             this.id = id; this.restaurant = restaurant; this.status = status;
             this.address = address; this.total = total; this.deliveryFee = deliveryFee;
             this.discount = discount; this.paymentStatus = paymentStatus; this.pricingStrategy = pricingStrategy;
+            this.orderType = orderType;
         }
     }
 
     public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
                           String address, String deliveryZone) throws SQLException {
-        return placeOrder(customer, restaurantId, quantities, address, deliveryZone, "Normal Pricing");
+        return placeOrder(customer, restaurantId, quantities, address, deliveryZone, "Normal Pricing", OrderType.standard());
     }
 
     public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
                           String address, String deliveryZone, String pricingName) throws SQLException {
+        return placeOrder(customer, restaurantId, quantities, address, deliveryZone, pricingName, OrderType.standard());
+    }
+
+    public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
+                          String address, String deliveryZone, String pricingName, String orderTypeName) throws SQLException {
+        return placeOrder(customer, restaurantId, quantities, address, deliveryZone, pricingName, OrderType.named(orderTypeName));
+    }
+
+    public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
+                          String address, String deliveryZone, String pricingName, OrderType orderType) throws SQLException {
         requireCustomer(customer);
         PricingStrategy pricing = PricingStrategy.named(pricingName);
+        if (orderType == null) throw new IllegalArgumentException("Select an order type.");
         if (quantities == null || quantities.isEmpty())
             throw new IllegalArgumentException("Add at least one item to your order.");
         Map<Integer, Integer> items = new TreeMap<Integer, Integer>();
@@ -82,11 +95,12 @@ public class OrderService {
                     throw new IllegalArgumentException("The order total is too large.");
                 int orderId;
                 try (PreparedStatement s = c.prepareStatement(
-                        "INSERT INTO orders (user_id, restaurant_id, status, delivery_address, total_amount, food_subtotal, pricing_strategy, delivery_distance) "
-                        + "VALUES (?, ?, 'Pending', ?, ?, ?, ?, NULL) RETURNING order_id")) {
+                        "INSERT INTO orders (user_id, restaurant_id, status, delivery_address, total_amount, food_subtotal, pricing_strategy, delivery_distance, order_type) "
+                        + "VALUES (?, ?, 'Pending', ?, ?, ?, ?, NULL, ?) RETURNING order_id")) {
                     s.setInt(1, customer.getUserId()); s.setInt(2, restaurantId);
                     s.setString(3, validAddress); s.setBigDecimal(4, total); s.setBigDecimal(5, total);
                     s.setString(6, pricing.getName());
+                    s.setString(7, orderType.getName());
                     try (ResultSet r = s.executeQuery()) { r.next(); orderId = r.getInt(1); }
                 }
                 try (PreparedStatement s = c.prepareStatement(
@@ -136,13 +150,13 @@ public class OrderService {
         requireCustomer(customer);
         List<OrderSummary> orders = new ArrayList<OrderSummary>();
         try (Connection c = connections.open(); PreparedStatement s = c.prepareStatement(
-                "SELECT o.order_id, r.name, o.status, o.delivery_address, o.total_amount, o.delivery_fee, o.discount_amount, p.status, o.pricing_strategy "
+                "SELECT o.order_id, r.name, o.status, o.delivery_address, o.total_amount, o.delivery_fee, o.discount_amount, p.status, o.pricing_strategy, o.order_type "
                 + "FROM orders o JOIN restaurants r ON r.restaurant_id = o.restaurant_id LEFT JOIN payments p ON p.order_id=o.order_id "
                 + "WHERE o.user_id = ? ORDER BY o.created_at DESC, o.order_id DESC")) {
             s.setInt(1, customer.getUserId());
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) orders.add(new OrderSummary(r.getInt(1), r.getString(2), r.getString(3), r.getString(4),
-                        r.getBigDecimal(5), r.getBigDecimal(6), r.getBigDecimal(7), r.getString(8), r.getString(9)));
+                        r.getBigDecimal(5), r.getBigDecimal(6), r.getBigDecimal(7), r.getString(8), r.getString(9), r.getString(10)));
             }
         }
         return orders;
