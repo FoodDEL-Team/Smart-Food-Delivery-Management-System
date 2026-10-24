@@ -17,6 +17,10 @@ import javax.swing.JTextField;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.swing.table.DefaultTableModel;
@@ -73,16 +77,29 @@ public class CustomerBrowseInterface extends JFrame {
             "Normal Pricing", "Peak-Hour Pricing", "Express Delivery Pricing", "Promotional Pricing" });
         javax.swing.JComboBox<String> orderType = new javax.swing.JComboBox<String>(new String[] {
             "Standard", "Express", "Scheduled" });
+        JLabel scheduledForLabel = new JLabel("Scheduled delivery (yyyy-MM-dd HH:mm):");
+        JTextField scheduledFor = new JTextField();
+        scheduledFor.setToolTipText("Enter a future local date and time, for example 2027-05-18 19:30");
+        scheduledForLabel.setVisible(false);
+        scheduledFor.setVisible(false);
         JButton removeItem = new JButton("Remove Selected Item");
         JButton placeOrder = new JButton("Place Order");
         checkout.add(new JLabel("Delivery address (street / building):")); checkout.add(address);
         checkout.add(new JLabel("Your delivery area:")); checkout.add(zone);
         checkout.add(new JLabel("Pricing strategy:")); checkout.add(pricing);
         checkout.add(new JLabel("Order type:")); checkout.add(orderType);
+        checkout.add(scheduledForLabel); checkout.add(scheduledFor);
         checkout.add(new JLabel("Payment method:")); checkout.add(new JLabel("Cash"));
         checkout.add(cartTotal); checkout.add(removeItem);
         checkout.add(new JLabel("Final prices are checked at checkout.")); checkout.add(placeOrder);
         shopping.add(checkout, BorderLayout.SOUTH);
+        orderType.addActionListener(event -> {
+            boolean scheduled = "Scheduled".equals(orderType.getSelectedItem());
+            scheduledForLabel.setVisible(scheduled);
+            scheduledFor.setVisible(scheduled);
+            checkout.revalidate();
+            checkout.repaint();
+        });
         center.add(shopping, BorderLayout.SOUTH);
         add(center, BorderLayout.CENTER);
         JButton signOut = new JButton("Sign Out");
@@ -134,7 +151,8 @@ public class CustomerBrowseInterface extends JFrame {
             try {
                 int id = orders.placeOrder(customer, cartRestaurantId == null ? 0 : cartRestaurantId,
                         cart, address.getText(), zone.getText(), (String) pricing.getSelectedItem(),
-                        (String) orderType.getSelectedItem());
+                        (String) orderType.getSelectedItem(),
+                        "Scheduled".equals(orderType.getSelectedItem()) ? parseScheduledFor(scheduledFor.getText()) : null);
                 cart.clear(); cartNames.clear(); cartPrices.clear(); cartRestaurantId = null;
                 refreshCart();
                 JOptionPane.showMessageDialog(this, "Order #" + id + " placed successfully. Status: Pending. "
@@ -204,6 +222,16 @@ public class CustomerBrowseInterface extends JFrame {
 
     private String escape(String value) {
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    private LocalDateTime parseScheduledFor(String value) {
+        try {
+            DateTimeFormatter format = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
+                    .withResolverStyle(ResolverStyle.STRICT);
+            return LocalDateTime.parse(value == null ? "" : value.trim(), format);
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException("Enter a scheduled delivery time as yyyy-MM-dd HH:mm.");
+        }
     }
 
     private void showError(String message) {

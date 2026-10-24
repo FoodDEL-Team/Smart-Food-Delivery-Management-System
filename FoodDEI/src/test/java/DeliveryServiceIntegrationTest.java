@@ -13,6 +13,26 @@ public class DeliveryServiceIntegrationTest {
     }
 
     public static void main(String[] args) throws Exception {
+        check(DriverType.named("Bicycle").canDeliver(new java.math.BigDecimal("10.00"), 5, null,
+                new java.math.BigDecimal("1.00")), "Bicycles accept orders within their distance and load limits");
+        check(!DriverType.named("Bicycle").canDeliver(new java.math.BigDecimal("10.01"), 1, null,
+                new java.math.BigDecimal("1.00")), "Bicycles reject deliveries beyond their distance limit");
+        check(DriverType.named("Motorcycle").canDeliver(new java.math.BigDecimal("30.00"), 15, null,
+                new java.math.BigDecimal("1.00")), "Motorcycles accept medium-distance deliveries");
+        check(!DriverType.named("Motorcycle").canDeliver(new java.math.BigDecimal("30.01"), 1, null,
+                new java.math.BigDecimal("1.00")), "Motorcycles reject deliveries beyond their distance limit");
+        check(DriverType.named("Car").canDeliver(new java.math.BigDecimal("40.00"), 20, null,
+                new java.math.BigDecimal("1.00")), "Cars can handle larger item loads");
+        check(!DriverType.named("Motorcycle").canDeliver(new java.math.BigDecimal("5.00"), 20, null,
+                new java.math.BigDecimal("1.00")), "Motorcycles reject loads above their capacity");
+        check(DriverType.named("ElectricVehicle").canDeliver(new java.math.BigDecimal("6.00"), 10,
+                new java.math.BigDecimal("10.00"), new java.math.BigDecimal("4.00")),
+                "Electric vehicles accept routes within the available range");
+        check(!DriverType.named("ElectricVehicle").canDeliver(new java.math.BigDecimal("6.01"), 1,
+                new java.math.BigDecimal("10.00"), new java.math.BigDecimal("4.00")),
+                "Electric vehicles reject routes beyond the available range");
+        check(!DriverType.named("ElectricVehicle").canDeliver(new java.math.BigDecimal("5.00"), 1, null,
+                new java.math.BigDecimal("1.00")), "Electric vehicles require a configured available range");
         boolean created = false;
         try {
             try (Connection c = DBConnection.connect(); Statement s = c.createStatement()) {
@@ -110,18 +130,21 @@ public class DeliveryServiceIntegrationTest {
         execute("INSERT INTO users VALUES (1),(2),(3)");
         execute("CREATE TABLE restaurants (restaurant_id INT PRIMARY KEY, manager_id INT REFERENCES users)");
         execute("INSERT INTO restaurants VALUES (1,1)");
-        execute("CREATE TABLE drivers (driver_id INT PRIMARY KEY, name TEXT, status TEXT, max_distance NUMERIC)");
+        execute("CREATE TABLE drivers (driver_id INT PRIMARY KEY, name TEXT, status TEXT, max_distance NUMERIC, driver_type TEXT NOT NULL)");
         try {
             String migration = new String(java.nio.file.Files.readAllBytes(
                 java.nio.file.Paths.get("database-migrations/002_sprint3.sql")), java.nio.charset.StandardCharsets.UTF_8);
             execute(migration);
         } catch (java.io.IOException ex) { throw new SQLException(ex); }
-        execute("INSERT INTO drivers VALUES (1,'Near','Available',20,1,10,1), (2,'Fast','Available',20,3,60,1), "
-            + "(3,'Busy','Busy',20,0,100,1), (4,'Unavailable','Unavailable',20,0,100,1), "
-            + "(5,'Too far','Available',1,0,100,1), (6,'Unknown location','Available',20,NULL,100,1)");
+        execute("INSERT INTO drivers (driver_id, name, status, max_distance, driver_type, distance_to_restaurant, average_speed, location_restaurant_id) VALUES "
+            + "(1,'Near','Available',20,'Bicycle',1,10,1), (2,'Fast','Available',20,'Motorcycle',3,60,1), "
+            + "(3,'Busy','Busy',20,'Car',0,100,1), (4,'Unavailable','Unavailable',20,'Car',0,100,1), "
+            + "(5,'Too far','Available',1,'Bicycle',0,100,1), (6,'Unknown location','Available',20,'Car',NULL,100,1)");
         execute("CREATE TABLE orders (order_id INT PRIMARY KEY, user_id INT REFERENCES users, restaurant_id INT REFERENCES restaurants, driver_id INT REFERENCES drivers, status TEXT, delivery_distance NUMERIC)");
         execute("INSERT INTO orders VALUES (1,2,1,NULL,'Confirmed',5), (2,2,1,NULL,'Confirmed',5), "
             + "(3,2,1,NULL,'Confirmed',5), (4,2,1,NULL,'Ready',5), (5,2,1,NULL,'Pending',5)");
+        execute("CREATE TABLE order_items (order_item_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, quantity INT NOT NULL)");
+        execute("INSERT INTO order_items (order_id, quantity) VALUES (1,1),(2,1),(3,1),(4,1),(5,1)");
         execute("CREATE TABLE order_status_history (history_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, status TEXT)");
         execute("CREATE TABLE notifications (notification_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, message VARCHAR(500))");
     }

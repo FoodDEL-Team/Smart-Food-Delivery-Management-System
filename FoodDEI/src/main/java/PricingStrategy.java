@@ -5,6 +5,12 @@ public interface PricingStrategy {
     String getName();
     BigDecimal calculate(BigDecimal foodSubtotal, BigDecimal distanceKm);
 
+    default BigDecimal calculate(BigDecimal foodSubtotal, BigDecimal distanceKm, BigDecimal additionalDeliveryFee) {
+        BigDecimal fee = PricingStrategy.deliveryCharge(getName(), distanceKm).add(additionalDeliveryFee);
+        BigDecimal reduction = PricingStrategy.discount(getName(), foodSubtotal, fee);
+        return foodSubtotal.add(fee).subtract(reduction).setScale(2, RoundingMode.HALF_UP);
+    }
+
     static PricingStrategy named(String name) {
         switch (name == null ? "" : name) {
             case "Normal Pricing": return new NormalPricing();

@@ -7,7 +7,7 @@ CREATE TABLE users (
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL,
-    CHECK (role IN ('Customer', 'Manager'))
+    CHECK (role IN ('Customer', 'Driver', 'Manager'))
 );
 
 CREATE TABLE restaurants (

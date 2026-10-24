@@ -1,3 +1,4 @@
+import java.math.BigDecimal;
 import java.sql.*;
 
 public class DeliveryService {
@@ -23,7 +24,7 @@ public class DeliveryService {
                 String status = lockOrder(c, manager, orderId);
                 if (!"Confirmed".equals(status) && !"Preparing".equals(status) && !"Ready".equals(status))
                     throw new IllegalArgumentException("Confirm the order before assigning a driver.");
-                double orderDistance;
+                BigDecimal orderDistance;
                 int restaurantId;
                 try (PreparedStatement s = c.prepareStatement("SELECT driver_id, delivery_distance, restaurant_id FROM orders WHERE order_id=?")) {
                     s.setInt(1, orderId);
@@ -31,29 +32,38 @@ public class DeliveryService {
                         r.next();
                         if (r.getObject("driver_id") != null)
                             throw new IllegalArgumentException("This order already has a driver.");
-                        orderDistance = r.getDouble("delivery_distance");
-                        if (r.wasNull())
+                        orderDistance = r.getBigDecimal("delivery_distance");
+                        if (orderDistance == null)
                             throw new IllegalArgumentException("Set the delivery distance before assigning a driver.");
                         restaurantId = r.getInt("restaurant_id");
                     }
+                }
+                int orderUnits;
+                try (PreparedStatement s = c.prepareStatement(
+                        "SELECT COALESCE(SUM(quantity), 0) FROM order_items WHERE order_id=?")) {
+                    s.setInt(1, orderId);
+                    try (ResultSet r = s.executeQuery()) { r.next(); orderUnits = r.getInt(1); }
                 }
                 int selected = 0;
                 String name = "";
                 double best = Double.MAX_VALUE;
                 // Lock available drivers so two orders cannot reserve the same driver.
                 try (PreparedStatement s = c.prepareStatement(
-                        "SELECT driver_id, name, distance_to_restaurant, average_speed FROM drivers "
+                        "SELECT driver_id, name, driver_type, distance_to_restaurant, average_speed, max_distance FROM drivers "
                         + "WHERE status='Available' AND distance_to_restaurant IS NOT NULL "
-                        + "AND (max_distance IS NULL OR max_distance >= ?) AND location_restaurant_id=? ORDER BY driver_id FOR UPDATE")) {
-                    s.setDouble(1, orderDistance);
-                    s.setInt(2, restaurantId);
+                        + "AND location_restaurant_id=? ORDER BY driver_id FOR UPDATE")) {
+                    s.setInt(1, restaurantId);
                     try (ResultSet r = s.executeQuery()) {
                         while (r.next()) {
-                            double score = r.getDouble("distance_to_restaurant");
+                            BigDecimal toRestaurant = r.getBigDecimal("distance_to_restaurant");
+                            DriverType type = DriverType.named(r.getString("driver_type"));
+                            if (!type.canDeliver(orderDistance, orderUnits, r.getBigDecimal("max_distance"), toRestaurant))
+                                continue;
+                            double score = toRestaurant.doubleValue();
                             if ("Fastest Driver".equals(strategy)) {
                                 double speed = r.getDouble("average_speed");
                                 if (speed <= 0) continue;
-                                score = (score + orderDistance) / speed;
+                                score = (score + orderDistance.doubleValue()) / speed;
                             }
                             if (score < best) {
                                 best = score;
@@ -63,7 +73,8 @@ public class DeliveryService {
                         }
                     }
                 }
-                if (selected == 0) throw new IllegalArgumentException("No eligible driver is available.");
+                if (selected == 0)
+                    throw new IllegalArgumentException("No available driver meets this order's distance, capacity, and range requirements.");
                 try (PreparedStatement s = c.prepareStatement("UPDATE drivers SET status='Busy' WHERE driver_id=?")) {
                     s.setInt(1, selected); s.executeUpdate();
                 }
