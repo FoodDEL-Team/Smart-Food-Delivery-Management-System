@@ -1,14 +1,18 @@
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.math.BigDecimal;
 import java.sql.*;
 import java.util.*;
 
-/** Standalone integration suite: uses an isolated, temporary PostgreSQL schema. */
+/** JUnit integration tests using a temporary PostgreSQL schema. */
 public class OrderServiceIntegrationTest {
     private static final User CUSTOMER = new User(1, "Customer", "c@test", "Customer");
     private static ConnectionSourceFixture fixture;
     private static OrderService service;
-    private static int checks;
-    public static void main(String[] args) throws Exception {
+
+    @Test
+    void placeAndCancelOrders() throws Exception {
         fixture = new ConnectionSourceFixture();
         try {
             fixture.setup();
@@ -47,16 +51,14 @@ public class OrderServiceIntegrationTest {
             fixture.execute("UPDATE restaurants SET is_open=true WHERE restaurant_id=1");
             int before = scalar("SELECT count(*) FROM orders");
             fixture.execute("ALTER TABLE order_items ADD CONSTRAINT test_failure CHECK (quantity < 2) NOT VALID");
-            try { place(items(1, 2), "Main Street 12", "Hebron"); throw new AssertionError("Expected database failure"); }
-            catch (SQLException expected) { checks++; }
+            assertThrows(SQLException.class, () -> place(items(1, 2), "Main Street 12", "Hebron"));
             check(scalar("SELECT count(*) FROM orders") == before, "Failed detail insert rolls back order");
             fixture.execute("ALTER TABLE order_items DROP CONSTRAINT test_failure");
             int pending = place(items(1, 2), "Main Street 12", "Hebron");
             fixture.execute("ALTER TABLE order_status_history ADD CONSTRAINT test_failure CHECK (status <> 'Cancelled') NOT VALID");
-            try { service.cancelOrder(CUSTOMER, pending); throw new AssertionError("Expected history failure"); }
-            catch (SQLException expected) { checks++; }
+            assertThrows(SQLException.class, () -> service.cancelOrder(CUSTOMER, pending));
             check("Pending".equals(service.listOrders(CUSTOMER).get(0).status), "Failed cancellation history rolls back status");
-            System.out.println("PASS: " + checks + " Sprint 2 integration checks");
+
         } finally { fixture.cleanup(); }
     }
     private static Map<Integer, Integer> items(int id, int count) {
@@ -67,11 +69,10 @@ public class OrderServiceIntegrationTest {
     }
     private interface Operation { void run() throws Exception; }
     private static void reject(Operation operation) throws Exception {
-        try { operation.run(); throw new AssertionError("Invalid operation accepted"); }
-        catch (IllegalArgumentException expected) { checks++; }
+        assertThrows(IllegalArgumentException.class, operation::run);
     }
     private static void check(boolean result, String message) {
-        if (!result) throw new AssertionError(message); checks++;
+        assertTrue(result, message);
     }
     private static int scalar(String sql) throws SQLException {
         try (Connection c = fixture.open(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(sql)) {
@@ -90,7 +91,7 @@ public class OrderServiceIntegrationTest {
         void execute(String sql) throws SQLException {
             try (Connection c = open(); Statement s = c.createStatement()) { s.execute(sql); }
         }
-        void setup() throws SQLException {
+        void setup() throws Exception {
             try (Connection c = DBConnection.connect(); Statement s = c.createStatement()) {
                 s.execute("CREATE SCHEMA " + schema); created = true;
             }
@@ -104,6 +105,11 @@ public class OrderServiceIntegrationTest {
             execute("CREATE TABLE order_items (order_item_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, item_id INT REFERENCES menu_items, quantity INT CHECK (quantity>0), price_at_order NUMERIC(10,2))");
             execute("CREATE TABLE order_status_history (history_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, status TEXT)");
             execute("CREATE TABLE notifications (notification_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, message TEXT)");
+            execute("ALTER TABLE orders ADD COLUMN delivery_distance NUMERIC(8,2), ADD COLUMN driver_id INT");
+            for (String file : new String[] { "003_sprint4.sql", "004_sprint5_order_types.sql", "005_sprint5_type_rules.sql" }) {
+                execute(new String(java.nio.file.Files.readAllBytes(
+                        java.nio.file.Paths.get("database-migrations", file)), java.nio.charset.StandardCharsets.UTF_8));
+            }
         }
         void cleanup() throws SQLException {
             if (created) try (Connection c = DBConnection.connect(); Statement s = c.createStatement()) {

@@ -8,7 +8,7 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS pricing_strategy VARCHAR(40) NOT NUL
 ALTER TABLE orders ALTER COLUMN delivery_distance DROP NOT NULL;
 ALTER TABLE orders ALTER COLUMN delivery_distance DROP DEFAULT;
 DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_sprint4_pricing_strategy') THEN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_sprint4_pricing_strategy' AND conrelid='orders'::regclass) THEN
         ALTER TABLE orders ADD CONSTRAINT orders_sprint4_pricing_strategy
             CHECK (pricing_strategy IN ('Normal Pricing', 'Peak-Hour Pricing', 'Express Delivery Pricing', 'Promotional Pricing'));
     END IF;

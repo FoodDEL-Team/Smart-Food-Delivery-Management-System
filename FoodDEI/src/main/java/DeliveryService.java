@@ -14,6 +14,50 @@ public class DeliveryService {
         this.notifications = notifications;
     }
 
+    public void setDistance(User manager, int orderId, BigDecimal distance) throws SQLException {
+        requireManager(manager);
+        if (distance == null || distance.signum() < 0 || distance.compareTo(new BigDecimal("999999.99")) > 0)
+            throw new IllegalArgumentException("Enter a valid delivery distance.");
+        try { distance = distance.setScale(2, java.math.RoundingMode.UNNECESSARY); }
+        catch (ArithmeticException ex) { throw new IllegalArgumentException("Use up to two decimal places for the distance."); }
+        try (Connection c = connections.open()) {
+            c.setAutoCommit(false);
+            try {
+                BigDecimal subtotal;
+                String pricingName;
+                String orderTypeName;
+                try (PreparedStatement s = c.prepareStatement(
+                        "SELECT o.food_subtotal, o.pricing_strategy, o.order_type FROM orders o JOIN restaurants r ON r.restaurant_id=o.restaurant_id "
+                        + "WHERE o.order_id=? AND r.manager_id=? AND o.driver_id IS NULL AND o.status IN ('Pending','Confirmed','Preparing','Ready') FOR UPDATE OF o")) {
+                    s.setInt(1, orderId); s.setInt(2, manager.getUserId());
+                    try (ResultSet r = s.executeQuery()) {
+                        if (!r.next()) throw new IllegalArgumentException("Set the distance before assigning a driver.");
+                        subtotal = r.getBigDecimal(1); pricingName = r.getString(2); orderTypeName = r.getString(3);
+                    }
+                }
+                OrderType orderType = OrderType.named(orderTypeName);
+                BigDecimal fee = PricingStrategy.deliveryCharge(pricingName, distance).add(orderType.additionalDeliveryFee());
+                BigDecimal total = PricingStrategy.named(pricingName).calculate(subtotal, distance, orderType.additionalDeliveryFee());
+                BigDecimal discount = PricingStrategy.discount(pricingName, subtotal, fee);
+                if (total.compareTo(new BigDecimal("99999999.99")) > 0)
+                    throw new IllegalArgumentException("The final bill is too large.");
+                try (PreparedStatement s = c.prepareStatement(
+                        "UPDATE orders SET delivery_distance=?, delivery_fee=?, discount_amount=?, total_amount=? WHERE order_id=?")) {
+                    s.setBigDecimal(1, distance); s.setBigDecimal(2, fee); s.setBigDecimal(3, discount);
+                    s.setBigDecimal(4, total); s.setInt(5, orderId); s.executeUpdate();
+                }
+                try (PreparedStatement s = c.prepareStatement("UPDATE payments SET amount=? WHERE order_id=? AND status='Pending'")) {
+                    s.setBigDecimal(1, total); s.setInt(2, orderId);
+                    if (s.executeUpdate() != 1)
+                        throw new IllegalArgumentException("This order has no pending cash payment. Refresh the orders.");
+                }
+                c.commit();
+            } catch (SQLException | RuntimeException ex) {
+                c.rollback(); throw ex;
+            }
+        }
+    }
+
     public int assignDriver(User manager, int orderId, String strategy) throws SQLException {
         requireManager(manager);
         if (!"Nearest Driver".equals(strategy) && !"Fastest Driver".equals(strategy))

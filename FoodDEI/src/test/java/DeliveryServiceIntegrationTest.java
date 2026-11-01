@@ -1,10 +1,13 @@
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.sql.*;
 import java.util.*;
 
 public class DeliveryServiceIntegrationTest {
     private static final String SCHEMA = "sprint3_test_" + UUID.randomUUID().toString().replace("-", "");
     private static final User MANAGER = new User(1, "Manager", "manager@test", "Manager");
-    private static int checks;
+
 
     // No email or SMS is sent during tests.
     private static class MockNotificationService implements NotificationService {
@@ -12,7 +15,8 @@ public class DeliveryServiceIntegrationTest {
         public void send(Connection c, int orderId, String message) { messages.add(message); }
     }
 
-    public static void main(String[] args) throws Exception {
+    @Test
+    void driverTypesFollowTheirLimits() {
         check(DriverType.named("Bicycle").canDeliver(new java.math.BigDecimal("10.00"), 5, null,
                 new java.math.BigDecimal("1.00")), "Bicycles accept orders within their distance and load limits");
         check(!DriverType.named("Bicycle").canDeliver(new java.math.BigDecimal("10.01"), 1, null,
@@ -33,6 +37,10 @@ public class DeliveryServiceIntegrationTest {
                 "Electric vehicles reject routes beyond the available range");
         check(!DriverType.named("ElectricVehicle").canDeliver(new java.math.BigDecimal("5.00"), 1, null,
                 new java.math.BigDecimal("1.00")), "Electric vehicles require a configured available range");
+    }
+
+    @Test
+    void assignDriversAndUpdateOrders() throws Exception {
         boolean created = false;
         try {
             try (Connection c = DBConnection.connect(); Statement s = c.createStatement()) {
@@ -90,7 +98,7 @@ public class DeliveryServiceIntegrationTest {
             expectSqlFailure(() -> broken.changeStatus(MANAGER, 5, "Preparing"));
             check(scalar("SELECT count(*) FROM orders WHERE order_id=5 AND status='Confirmed'") == 1, "Failed notification rolls back order status");
             check(scalar("SELECT count(*) FROM order_status_history WHERE order_id=5") == 1, "Failed notification rolls back history");
-            System.out.println("PASS: " + checks + " Sprint 3 integration checks");
+
         } finally {
             if (created) try (Connection c = DBConnection.connect(); Statement s = c.createStatement()) {
                 s.execute("DROP SCHEMA " + SCHEMA + " CASCADE");
@@ -114,16 +122,13 @@ public class DeliveryServiceIntegrationTest {
     }
     private interface Operation { void run() throws Exception; }
     private static void reject(Operation operation) throws Exception {
-        try { operation.run(); throw new AssertionError("Invalid operation accepted"); }
-        catch (IllegalArgumentException expected) { checks++; }
+        assertThrows(IllegalArgumentException.class, operation::run);
     }
     private static void expectSqlFailure(Operation operation) throws Exception {
-        try { operation.run(); throw new AssertionError("Expected database failure"); }
-        catch (SQLException expected) { checks++; }
+        assertThrows(SQLException.class, operation::run);
     }
     private static void check(boolean result, String message) {
-        if (!result) throw new AssertionError(message);
-        checks++;
+        assertTrue(result, message);
     }
     private static void setup() throws SQLException {
         execute("CREATE TABLE users (user_id INT PRIMARY KEY)");

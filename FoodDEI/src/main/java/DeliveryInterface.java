@@ -23,7 +23,7 @@ public class DeliveryInterface extends JFrame {
         JTabbedPane tabs = new JTabbedPane();
         JPanel orderPanel = new JPanel(new BorderLayout());
         orderPanel.add(new JScrollPane(orderTable), BorderLayout.CENTER);
-        JPanel actions = new JPanel();
+        JPanel actions = new JPanel(new GridLayout(2, 4, 6, 6));
         JComboBox<String> strategy = new JComboBox<String>(new String[] { "Nearest Driver", "Fastest Driver" });
         JComboBox<String> status = new JComboBox<String>(new String[] {
             "Confirmed", "Preparing", "Ready", "Out for Delivery", "Delivered" });
@@ -126,40 +126,7 @@ public class DeliveryInterface extends JFrame {
             String input = JOptionPane.showInputDialog(this, "Restaurant to customer distance (km):");
             if (input == null) return;
             BigDecimal distance = number(input, false);
-            try (Connection c = DBConnection.connect()) {
-                c.setAutoCommit(false);
-                try {
-                    BigDecimal subtotal;
-                    String pricingName;
-                    String orderTypeName;
-                    try (PreparedStatement s = c.prepareStatement(
-                            "SELECT o.food_subtotal, o.pricing_strategy, o.order_type FROM orders o JOIN restaurants r ON r.restaurant_id=o.restaurant_id "
-                            + "WHERE o.order_id=? AND r.manager_id=? AND o.driver_id IS NULL AND o.status IN ('Pending','Confirmed','Preparing','Ready') FOR UPDATE OF o")) {
-                        s.setInt(1, id); s.setInt(2, manager.getUserId());
-                        try (ResultSet r = s.executeQuery()) {
-                            if (!r.next()) throw new IllegalArgumentException("Set the distance before assigning a driver.");
-                            subtotal = r.getBigDecimal(1); pricingName = r.getString(2); orderTypeName = r.getString(3);
-                        }
-                    }
-                    PricingStrategy pricing = PricingStrategy.named(pricingName);
-                    OrderType orderType = OrderType.named(orderTypeName);
-                    BigDecimal fee = PricingStrategy.deliveryCharge(pricingName, distance)
-                            .add(orderType.additionalDeliveryFee()).setScale(2, java.math.RoundingMode.HALF_UP);
-                    BigDecimal total = pricing.calculate(subtotal, distance, orderType.additionalDeliveryFee());
-                    BigDecimal discount = PricingStrategy.discount(pricingName, subtotal, fee);
-                    try (PreparedStatement s = c.prepareStatement(
-                            "UPDATE orders SET delivery_distance=?, delivery_fee=?, discount_amount=?, total_amount=? WHERE order_id=?")) {
-                        s.setBigDecimal(1, distance); s.setBigDecimal(2, fee); s.setBigDecimal(3, discount);
-                        s.setBigDecimal(4, total); s.setInt(5, id); s.executeUpdate();
-                    }
-                    try (PreparedStatement s = c.prepareStatement("UPDATE payments SET amount=? WHERE order_id=? AND status='Pending'")) {
-                        s.setBigDecimal(1, total); s.setInt(2, id); s.executeUpdate();
-                    }
-                    c.commit();
-                } catch (SQLException | RuntimeException ex) {
-                    c.rollback(); throw ex;
-                }
-            }
+            service.setDistance(manager, id, distance);
             reload();
         } catch (SQLException | IllegalArgumentException ex) { error(ex); }
     }
@@ -197,7 +164,12 @@ public class DeliveryInterface extends JFrame {
             }
         } catch (SQLException ex) { error(ex); return; }
         if (editing) {
-            vehicle.setSelectedItem(DriverType.named(String.valueOf(drivers.getValueAt(row, 3))));
+            for (int i = 0; i < vehicle.getItemCount(); i++) {
+                if (vehicle.getItemAt(i).getName().equals(drivers.getValueAt(row, 3))) {
+                    vehicle.setSelectedIndex(i);
+                    break;
+                }
+            }
             state.setSelectedItem(drivers.getValueAt(row, 4));
         }
         updateMaximumLabel.run();
