@@ -14,8 +14,6 @@ public class OrderWorkflowIntegrationTest {
     @Test
     void completeOrderWorkflow() throws Exception {
         try (TestDatabase db = new TestDatabase()) {
-            // Reapplying updates must work without removing orders or adding duplicate constraints.
-            db.migrate();
             db.execute("INSERT INTO users (user_id,name,email,password_hash,role) VALUES "
                     + "(1,'Customer','customer@test','unused','Customer'),(2,'Manager','manager@test','unused','Manager'),"
                     + "(3,'Other','other@test','unused','Manager'),(4,'Driver','driver@test','unused','Driver')");
@@ -86,7 +84,6 @@ public class OrderWorkflowIntegrationTest {
                     "Missing payment rolls back distance and bill changes");
             orders.cancelOrder(CUSTOMER, pending);
             reject(() -> deliveries.setDistance(MANAGER, pending, new BigDecimal("5")));
-            db.migrate();
             check(db.scalar("SELECT count(*) FROM orders") == 13, "Database updates preserve existing orders");
 
         }

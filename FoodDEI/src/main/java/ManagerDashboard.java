@@ -95,9 +95,8 @@ public class ManagerDashboard extends JFrame {
         } catch (SQLException ex) {
             String message = "Could not load your restaurants: " + ex.getMessage();
             if ("42703".equals(ex.getSQLState())) {
-                message = "The database is missing the restaurant ownership update. "
-                        + "Run database-migrations/001_restaurant_manager.sql against the "
-                        + "same database configured in FOODDEI_DB_URL, then sign in again.";
+                message = "The database is missing restaurant ownership. Set up a new database "
+                        + "using the complete food del schema.sql, then sign in again.";
             }
             showError(message);
             return false;

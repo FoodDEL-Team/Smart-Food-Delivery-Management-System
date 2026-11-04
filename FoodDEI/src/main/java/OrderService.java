@@ -8,7 +8,7 @@ public class OrderService {
     public interface ConnectionSource { Connection open() throws SQLException; }
     private final ConnectionSource connections;
     private final NotificationService notifications;
-    public OrderService() { this(DBConnection::connect); }
+    public OrderService() { this(DBConnection::connect, new EmailNotificationService()); }
     public OrderService(ConnectionSource connections) { this(connections, new DatabaseNotificationService()); }
     public OrderService(ConnectionSource connections, NotificationService notifications) {
         this.connections = connections;

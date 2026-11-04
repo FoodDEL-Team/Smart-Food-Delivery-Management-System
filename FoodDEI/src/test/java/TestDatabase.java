@@ -3,7 +3,7 @@ import java.nio.file.*;
 import java.sql.*;
 import java.util.UUID;
 
-// Every test runs in its own schema, using the real project tables and updates.
+// Every test runs in its own schema using the consolidated project schema.
 public class TestDatabase implements AutoCloseable {
     private final String schema = "fooddei_test_" + UUID.randomUUID().toString().replace("-", "");
 
@@ -13,9 +13,7 @@ public class TestDatabase implements AutoCloseable {
         }
         try {
             String sql = read(Paths.get("../food del schema.sql"));
-            // Do not run the DROP TABLE statement from the setup file.
-            execute(sql.substring(sql.indexOf("CREATE TABLE users")));
-            migrate();
+            execute(sql);
         } catch (Exception ex) {
             close();
             throw ex;
@@ -27,13 +25,6 @@ public class TestDatabase implements AutoCloseable {
         try (Statement s = c.createStatement()) { s.execute("SET search_path TO " + schema); }
         catch (SQLException ex) { c.close(); throw ex; }
         return c;
-    }
-
-    public void migrate() throws Exception {
-        for (String file : new String[] { "002_sprint3.sql", "003_sprint4.sql", "004_sprint5_order_types.sql",
-                "005_sprint5_type_rules.sql", "006_enable_driver_accounts.sql" }) {
-            execute(read(Paths.get("database-migrations", file)));
-        }
     }
 
     public void execute(String sql) throws SQLException {

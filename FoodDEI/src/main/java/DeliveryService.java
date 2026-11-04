@@ -6,7 +6,7 @@ public class DeliveryService {
     private final NotificationService notifications;
 
     public DeliveryService() {
-        this(DBConnection::connect, new DatabaseNotificationService());
+        this(DBConnection::connect, new EmailNotificationService());
     }
 
     public DeliveryService(OrderService.ConnectionSource connections, NotificationService notifications) {

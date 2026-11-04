@@ -135,12 +135,8 @@ public class DeliveryServiceIntegrationTest {
         execute("INSERT INTO users VALUES (1),(2),(3)");
         execute("CREATE TABLE restaurants (restaurant_id INT PRIMARY KEY, manager_id INT REFERENCES users)");
         execute("INSERT INTO restaurants VALUES (1,1)");
-        execute("CREATE TABLE drivers (driver_id INT PRIMARY KEY, name TEXT, status TEXT, max_distance NUMERIC, driver_type TEXT NOT NULL)");
-        try {
-            String migration = new String(java.nio.file.Files.readAllBytes(
-                java.nio.file.Paths.get("database-migrations/002_sprint3.sql")), java.nio.charset.StandardCharsets.UTF_8);
-            execute(migration);
-        } catch (java.io.IOException ex) { throw new SQLException(ex); }
+        execute("CREATE TABLE drivers (driver_id INT PRIMARY KEY, user_id INT, name TEXT, status TEXT, max_distance NUMERIC, "
+                + "driver_type TEXT NOT NULL, distance_to_restaurant NUMERIC(8,2), average_speed NUMERIC(8,2), location_restaurant_id INT)");
         execute("INSERT INTO drivers (driver_id, name, status, max_distance, driver_type, distance_to_restaurant, average_speed, location_restaurant_id) VALUES "
             + "(1,'Near','Available',20,'Bicycle',1,10,1), (2,'Fast','Available',20,'Motorcycle',3,60,1), "
             + "(3,'Busy','Busy',20,'Car',0,100,1), (4,'Unavailable','Unavailable',20,'Car',0,100,1), "

@@ -1,5 +1,4 @@
-DROP TABLE IF EXISTS notifications, order_status_history, payments,
-    order_items, orders, drivers, menu_items, restaurants, users CASCADE;
+BEGIN;
 
 CREATE TABLE users (
     user_id SERIAL PRIMARY KEY,
@@ -25,6 +24,8 @@ CREATE TABLE restaurants (
     CHECK (minimum_order >= 0)
 );
 
+CREATE INDEX idx_restaurants_manager_id ON restaurants (manager_id);
+
 CREATE TABLE menu_items (
     item_id SERIAL PRIMARY KEY,
     restaurant_id INT NOT NULL,
@@ -41,16 +42,24 @@ CREATE TABLE menu_items (
 
 CREATE TABLE drivers (
     driver_id SERIAL PRIMARY KEY,
+    user_id INT UNIQUE REFERENCES users (user_id) ON DELETE CASCADE,
     name VARCHAR(100) NOT NULL,
     phone VARCHAR(30) NOT NULL,
     driver_type VARCHAR(30) NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'Available',
+    distance_to_restaurant DECIMAL(8, 2),
+    average_speed DECIMAL(8, 2),
     max_distance DECIMAL(8, 2),
+    location_restaurant_id INT REFERENCES restaurants (restaurant_id) ON DELETE SET NULL,
 
     CHECK (driver_type IN ('Bicycle', 'Motorcycle', 'Car', 'ElectricVehicle')),
     CHECK (status IN ('Available', 'Busy', 'Unavailable')),
+    CHECK (distance_to_restaurant IS NULL OR distance_to_restaurant >= 0),
+    CHECK (average_speed IS NULL OR average_speed > 0),
     CHECK (max_distance IS NULL OR max_distance >= 0)
 );
+
+CREATE INDEX idx_drivers_location_restaurant ON drivers (location_restaurant_id);
 
 CREATE TABLE orders (
     order_id SERIAL PRIMARY KEY,
@@ -61,8 +70,11 @@ CREATE TABLE orders (
     status VARCHAR(30) NOT NULL DEFAULT 'Pending',
     delivery_address VARCHAR(255) NOT NULL,
     scheduled_for TIMESTAMP NULL,
-    delivery_distance DECIMAL(8, 2) NOT NULL DEFAULT 0.00,
+    delivery_distance DECIMAL(8, 2),
     delivery_fee DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+    food_subtotal DECIMAL(10, 2) NOT NULL,
+    pricing_strategy VARCHAR(40) NOT NULL DEFAULT 'Normal Pricing',
+    discount_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
     total_amount DECIMAL(10, 2) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -85,6 +97,9 @@ CREATE TABLE orders (
     )),
     CHECK (delivery_distance >= 0),
     CHECK (delivery_fee >= 0),
+    CHECK (food_subtotal >= 0),
+    CHECK (pricing_strategy IN ('Normal Pricing', 'Peak-Hour Pricing', 'Express Delivery Pricing', 'Promotional Pricing')),
+    CHECK (discount_amount >= 0),
     CHECK (total_amount >= 0)
 );
 
@@ -151,3 +166,7 @@ CREATE TABLE notifications (
 
     CHECK (status IN ('Pending', 'Sent', 'Failed'))
 );
+
+CREATE INDEX idx_notifications_order_id ON notifications (order_id);
+
+COMMIT;

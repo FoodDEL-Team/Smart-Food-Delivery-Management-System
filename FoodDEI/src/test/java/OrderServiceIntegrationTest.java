@@ -101,15 +101,16 @@ public class OrderServiceIntegrationTest {
             execute("INSERT INTO restaurants VALUES (1, 'Test', true, 'Hebron', 20.20), (2, 'Other', true, 'Hebron', 0)");
             execute("CREATE TABLE menu_items (item_id INT PRIMARY KEY, restaurant_id INT REFERENCES restaurants, price NUMERIC(10,2), is_available BOOLEAN)");
             execute("INSERT INTO menu_items VALUES (1, 1, 10.10, true), (2, 1, 20, false), (3, 2, 20, true)");
-            execute("CREATE TABLE orders (order_id SERIAL PRIMARY KEY, user_id INT REFERENCES users, restaurant_id INT REFERENCES restaurants, status TEXT, delivery_address VARCHAR(255), total_amount NUMERIC(10,2), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+            execute("CREATE TABLE orders (order_id SERIAL PRIMARY KEY, user_id INT REFERENCES users, restaurant_id INT REFERENCES restaurants, "
+                    + "driver_id INT, order_type VARCHAR(20) NOT NULL DEFAULT 'Standard', status TEXT NOT NULL DEFAULT 'Pending', "
+                    + "delivery_address VARCHAR(255), scheduled_for TIMESTAMP, delivery_distance NUMERIC(8,2), "
+                    + "delivery_fee NUMERIC(10,2) NOT NULL DEFAULT 0, food_subtotal NUMERIC(10,2) NOT NULL, "
+                    + "pricing_strategy VARCHAR(40) NOT NULL DEFAULT 'Normal Pricing', discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0, "
+                    + "total_amount NUMERIC(10,2), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
             execute("CREATE TABLE order_items (order_item_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, item_id INT REFERENCES menu_items, quantity INT CHECK (quantity>0), price_at_order NUMERIC(10,2))");
             execute("CREATE TABLE order_status_history (history_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, status TEXT)");
-            execute("CREATE TABLE notifications (notification_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, message TEXT)");
-            execute("ALTER TABLE orders ADD COLUMN delivery_distance NUMERIC(8,2), ADD COLUMN driver_id INT");
-            for (String file : new String[] { "003_sprint4.sql", "004_sprint5_order_types.sql", "005_sprint5_type_rules.sql" }) {
-                execute(new String(java.nio.file.Files.readAllBytes(
-                        java.nio.file.Paths.get("database-migrations", file)), java.nio.charset.StandardCharsets.UTF_8));
-            }
+            execute("CREATE TABLE payments (payment_id SERIAL PRIMARY KEY, order_id INT UNIQUE REFERENCES orders, method VARCHAR(20) NOT NULL DEFAULT 'Cash', amount NUMERIC(10,2) NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'Pending', paid_at TIMESTAMP)");
+            execute("CREATE TABLE notifications (notification_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, message VARCHAR(500), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, status VARCHAR(20) DEFAULT 'Pending')");
         }
         void cleanup() throws SQLException {
             if (created) try (Connection c = DBConnection.connect(); Statement s = c.createStatement()) {

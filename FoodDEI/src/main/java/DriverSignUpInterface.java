@@ -34,8 +34,8 @@ public class DriverSignUpInterface extends AbstractSignUpInterface {
 
     @Override
     protected void insertRoleProfile(Connection connection, int userId) throws SQLException {
-        String sql = "INSERT INTO drivers (name, phone, driver_type) "
-                + "SELECT name, ?, ? FROM users WHERE user_id = ?";
+        String sql = "INSERT INTO drivers (user_id, name, phone, driver_type) "
+                + "SELECT user_id, name, ?, ? FROM users WHERE user_id = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, phone);
             statement.setString(2, driverType.getName());

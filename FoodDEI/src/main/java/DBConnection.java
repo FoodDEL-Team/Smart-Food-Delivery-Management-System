@@ -10,8 +10,8 @@ public class DBConnection {
             url = "jdbc:postgresql://localhost:5432/Food%20Del";
         }
 
-        String user = "karim";
-        String password = "123123123";
+        String user = "postgres";
+        String password = "123456";
         return DriverManager.getConnection(url, user, password);
     }
 

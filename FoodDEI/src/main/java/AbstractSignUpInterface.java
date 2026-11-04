@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -86,11 +87,11 @@ public abstract class AbstractSignUpInterface extends JFrame {
 
     private void createAccount() {
         String name = nameField.getText().trim();
-        String email = emailField.getText().trim();
+        String email = emailField.getText().trim().toLowerCase(Locale.ROOT);
         char[] password = passwordField.getPassword();
         char[] confirmation = confirmPasswordField.getPassword();
-        if (name.isEmpty() || email.isEmpty() || password.length == 0
-                || confirmation.length == 0 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+        if (name.isEmpty() || email.length() > 254 || password.length == 0
+                || confirmation.length == 0 || !isValidEmailFormat(email)) {
             showError("Enter a name, a valid email, and a password in both password fields.");
             clearPasswords(password, confirmation);
             return;
@@ -108,17 +109,22 @@ public abstract class AbstractSignUpInterface extends JFrame {
             showError(ex.getMessage());
             return;
         }
+
         saving = true;
         createButton.setEnabled(false);
 
         new javax.swing.SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws Exception {
-                String passwordHash = org.mindrot.jbcrypt.BCrypt.hashpw(
-                        plainPassword, org.mindrot.jbcrypt.BCrypt.gensalt());
                 try (Connection connection = DBConnection.connect()) {
                     connection.setAutoCommit(false);
                     try {
+                        if (emailExists(connection, email)) {
+                            throw new IllegalArgumentException(
+                                    "This email is already registered. Use another email or sign in.");
+                        }
+                        String passwordHash = org.mindrot.jbcrypt.BCrypt.hashpw(
+                                plainPassword, org.mindrot.jbcrypt.BCrypt.gensalt());
                         int userId = insertUser(connection, name, email, passwordHash);
                         insertRoleProfile(connection, userId);
                         connection.commit();
@@ -132,10 +138,9 @@ public abstract class AbstractSignUpInterface extends JFrame {
 
             @Override
             protected void done() {
-                createButton.setEnabled(true);
-                saving = false;
                 try {
                     get();
+                    finishSaving();
                     JOptionPane.showMessageDialog(AbstractSignUpInterface.this,
                             "Account created. You can now sign in.", "Sign Up Complete",
                             JOptionPane.INFORMATION_MESSAGE);
@@ -143,13 +148,15 @@ public abstract class AbstractSignUpInterface extends JFrame {
                     roleSelector.returnToSignIn();
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
+                    finishSaving();
                     showError("Account creation was interrupted. Please try again.");
                 } catch (ExecutionException ex) {
+                    finishSaving();
                     Throwable cause = ex.getCause();
                     String message = cause == null ? null : cause.getMessage();
                     if (cause instanceof SQLException && ((SQLException) cause).getSQLState() != null
                             && ((SQLException) cause).getSQLState().startsWith("23")) {
-                        message = "That email is already registered, or the account type is not enabled in the database schema.";
+                        message = "This email is already registered. Use another email or sign in.";
                     }
                     showError(message == null
                             ? "Could not create the account. Check the database connection settings."
@@ -157,6 +164,27 @@ public abstract class AbstractSignUpInterface extends JFrame {
                 }
             }
         }.execute();
+    }
+
+    private void finishSaving() {
+        saving = false;
+        createButton.setEnabled(true);
+    }
+
+    private boolean emailExists(Connection connection, String email) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT 1 FROM users WHERE LOWER(email) = LOWER(?)")) {
+            statement.setString(1, email);
+            try (java.sql.ResultSet result = statement.executeQuery()) {
+                return result.next();
+            }
+        }
+    }
+
+    private boolean isValidEmailFormat(String email) {
+        return email.matches("(?i)[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@"
+                + "(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\\.)+[A-Z]{2,63}")
+                && !email.contains("..") && !email.startsWith(".") && !email.endsWith(".");
     }
 
     private int insertUser(Connection connection, String name, String email,

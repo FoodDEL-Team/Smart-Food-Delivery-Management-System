@@ -175,6 +175,8 @@ public class SignInterface extends javax.swing.JFrame {
                     setVisible(false);
                     if ("Manager".equals(user.getRole())) {
                         new ManagerDashboard(user, SignInterface.this).setVisible(true);
+                    } else if ("Driver".equals(user.getRole())) {
+                        new DriverDashboard(user, SignInterface.this).setVisible(true);
                     } else {
                         new CustomerBrowseInterface(user, SignInterface.this).setVisible(true);
                     }
@@ -192,7 +194,7 @@ public class SignInterface extends javax.swing.JFrame {
     }
 
     private User authenticate(String email, String password) throws SQLException {
-        String sql = "SELECT user_id, name, role, password_hash FROM users WHERE email = ?";
+        String sql = "SELECT user_id, name, role, password_hash FROM users WHERE LOWER(email) = LOWER(?)";
         try (Connection connection = DBConnection.connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, email);
