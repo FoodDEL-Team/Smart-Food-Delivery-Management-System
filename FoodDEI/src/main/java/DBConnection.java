@@ -10,8 +10,11 @@ public class DBConnection {
             url = "jdbc:postgresql://localhost:5432/Food%20Del";
         }
 
-        String user = "postgres";
-        String password = "123456";
+        String user = System.getenv("FOODDEI_DB_USER");
+        if (user == null || user.trim().isEmpty()) {
+            user = "postgres";
+        }
+        String password = requiredEnvironmentVariable("FOODDEI_DB_PASSWORD");
         return DriverManager.getConnection(url, user, password);
     }
 

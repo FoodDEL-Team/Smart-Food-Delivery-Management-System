@@ -5,13 +5,21 @@ import java.util.Properties;
 
 public class EmailService {
 
-    private static final String username = "s12427952@stu.najah.edu";
-    private static final String password = "zpdcuteojepeynmf";
+    private final String username = System.getenv("FOODDEI_SMTP_USERNAME");
+    private final String password = System.getenv("FOODDEI_SMTP_PASSWORD");
 
     public EmailService() {
     }
 
+    public boolean isConfigured() {
+        return username != null && !username.trim().isEmpty()
+                && password != null && !password.trim().isEmpty();
+    }
+
     public void sendEmail(String to, String subject, String body) throws MessagingException {
+        if (!isConfigured()) {
+            throw new MessagingException("SMTP credentials are not configured.");
+        }
 
         // SMTP configuration
         Properties props = new Properties();
@@ -31,21 +39,13 @@ public class EmailService {
             }
         });
 
-        try {
-            // Build email message
-            Message message = new MimeMessage(session);
-            message.setFrom(new InternetAddress(username));
-            message.setRecipients(Message.RecipientType.TO, InternetAddress.parse(to, true));
-            message.setSubject(subject);
-            message.setText(body);
-
-            // Send email
-            Transport.send(message);
-            System.out.println("Email sent successfully to " + to);
-        } catch (MessagingException e) {
-            e.printStackTrace();
-            throw e;
-        }
+        // Build and send the email message.
+        Message message = new MimeMessage(session);
+        message.setFrom(new InternetAddress(username));
+        message.setRecipients(Message.RecipientType.TO, InternetAddress.parse(to, true));
+        message.setSubject(subject);
+        message.setText(body);
+        Transport.send(message);
     }
 
     /* Generate and Use an App Password

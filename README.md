@@ -1,49 +1,48 @@
 # Smart Food Delivery Management System
 
-A Java and PostgreSQL project for managing food delivery orders. The database schema models customers and managers, restaurants, menu items, drivers, orders, payments, status history, and notifications.
+A Java Swing and PostgreSQL application for customer, restaurant manager, and driver workflows. The Maven project is in `FoodDEI/` and targets Java 8 source compatibility.
 
 ## Requirements
 
-- Java Development Kit (JDK) 26, as specified in `FoodDEl/pom.xml`.
-- Apache Maven.
-- PostgreSQL and pgAdmin (included in the Windows installer).
+- JDK 8 or newer
+- Apache Maven
+- PostgreSQL
 
-Download PostgreSQL from the [official PostgreSQL downloads page](https://www.postgresql.org/download/). On Windows, choose **Windows** and use the interactive installer.
+## Set up PostgreSQL
 
-## Set up the database
+1. Create a database named `Food Del` (or choose another name and set `FOODDEI_DB_URL`).
+2. Open the database in pgAdmin and run the repository's `food del schema.sql` script.
 
-1. Start PostgreSQL and create a database for the project (for example, `Food Del`).
-2. Open that database in pgAdmin and choose **Tools → Query Tool**.
-3. Open the repository's `food del schema.sql`, execute the entire script, then refresh the database's **Schemas → public → Tables** list.
+The schema script creates the application's tables. It does not drop existing tables; run it against a new database. Running it again against an already initialized database will fail because the tables already exist.
 
-The schema script drops existing project tables before recreating them. Use it only with a new or disposable project database; running it again deletes existing project data.
+## Configure the application
 
-## Configure the database connection
+The database URL defaults to `jdbc:postgresql://localhost:5432/Food%20Del`, and the database user defaults to `postgres`. Set the database password in the environment variable `FOODDEI_DB_PASSWORD`. You can optionally set `FOODDEI_DB_URL` and `FOODDEI_DB_USER` to use different connection settings.
 
-Before connecting the Java application to PostgreSQL, open `DBConnection.java` and update the connection URL, database username, and password to match your PostgreSQL installation. In the current source tree, `DBConnection.java` is not present yet, so add or locate that class before configuring the Java database connection.
+For email notifications, set `FOODDEI_SMTP_USERNAME` and `FOODDEI_SMTP_PASSWORD` to SMTP credentials. Email is optional; in-app notifications continue to work when these variables are not set.
 
-Typical PostgreSQL settings look like:
+On Windows Command Prompt, set variables for the current terminal session like this:
 
-```java
-String url = "jdbc:postgresql://localhost:5432/Food%20Del";
-String user = "postgres";
-String password = "your_postgres_password";
+```cmd
+set "FOODDEI_DB_USER=postgres"
+set "FOODDEI_DB_PASSWORD=your_database_password"
+set "FOODDEI_SMTP_USERNAME=your_smtp_account"
+set "FOODDEI_SMTP_PASSWORD=your_smtp_app_password"
 ```
 
-Keep your actual password private; do not commit it to a public repository.
+In Eclipse, open **Run → Run Configurations…**, select the `Main` Java Application configuration, then add the needed values under the **Environment** tab. To run tests from Eclipse, add the database variables to the selected **JUnit** configuration there as well. Keep real credentials out of source files and Git.
 
-## Build and run
+## Build and test
 
-The Maven project is in `FoodDEl/`. From the repository root, build it with:
+From the repository root:
 
-```powershell
-mvn -f FoodDEl/pom.xml clean package
+```cmd
+mvn -f FoodDEI/pom.xml test
+mvn -f FoodDEI/pom.xml verify
 ```
 
-The current Java entry point is `com.barbershop.fooddel.FoodDEl`. Run it from the `FoodDEl` folder with:
+The tests use PostgreSQL and need the database connection environment variables configured. `verify` also generates the JaCoCo report and checks the configured coverage threshold.
 
-```powershell
-mvn exec:java -Dexec.mainClass=com.barbershop.fooddel.FoodDEl
-```
+## Run the application
 
-The current entry point is a starter scaffold; the SQL schema defines the database structure, but the user-facing application workflows and database connection class still need to be implemented in this source tree.
+In Eclipse, import `FoodDEI/pom.xml` as an existing Maven project. Open `src/main/java/Main.java` and select **Run As → Java Application**.

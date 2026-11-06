@@ -32,7 +32,7 @@ public class EmailNotificationService implements NotificationService {
     public void send(Connection connection, int orderId, int recipientUserId, String recipientRole,
                      String message) throws SQLException {
         databaseNotifications.send(connection, orderId, recipientUserId, recipientRole, message);
-        if (emailService == null) {
+        if (emailService == null || !emailService.isConfigured()) {
             return;
         }
 
