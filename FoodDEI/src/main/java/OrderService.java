@@ -1,6 +1,7 @@
 import java.math.BigDecimal;
 import java.sql.*;
 import java.time.LocalDateTime;
+import java.time.Clock;
 import java.util.*;
 
 /** Validates orders against current catalog data and persists each operation atomically. */
@@ -9,12 +10,17 @@ public class OrderService {
     private final ConnectionSource connections;
     private final NotificationService notifications;
     private final OrderStatusSubject statusSubject;
-    public OrderService() { this(DBConnection::connect, new EmailNotificationService()); }
-    public OrderService(ConnectionSource connections) { this(connections, new DatabaseNotificationService()); }
+    private final Clock clock;
+    public OrderService() { this(DBConnection::connect, new EmailNotificationService(), Clock.systemDefaultZone()); }
+    public OrderService(ConnectionSource connections) { this(connections, new DatabaseNotificationService(), Clock.systemDefaultZone()); }
     public OrderService(ConnectionSource connections, NotificationService notifications) {
+        this(connections, notifications, Clock.systemDefaultZone());
+    }
+    public OrderService(ConnectionSource connections, NotificationService notifications, Clock clock) {
         this.connections = connections;
         this.notifications = notifications;
         this.statusSubject = new OrderStatusSubject(notifications);
+        this.clock = java.util.Objects.requireNonNull(clock, "clock");
     }
 
     public static final class OrderSummary {
@@ -66,7 +72,7 @@ public class OrderService {
         requireCustomer(customer);
         PricingStrategy pricing = PricingStrategy.named(pricingName);
         if (orderType == null) throw new IllegalArgumentException("Select an order type.");
-        if (orderType.requiresScheduledTime() && (scheduledFor == null || !scheduledFor.isAfter(LocalDateTime.now())))
+        if (orderType.requiresScheduledTime() && (scheduledFor == null || !scheduledFor.isAfter(LocalDateTime.now(clock))))
             throw new IllegalArgumentException("Scheduled orders require a future delivery time.");
         if (!orderType.requiresScheduledTime() && scheduledFor != null)
             throw new IllegalArgumentException("Only scheduled orders can have a scheduled delivery time.");

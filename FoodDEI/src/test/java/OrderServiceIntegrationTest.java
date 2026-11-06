@@ -101,8 +101,9 @@ public class OrderServiceIntegrationTest {
             execute("INSERT INTO restaurants (restaurant_id, name, is_open, delivery_zone, minimum_order) VALUES (1, 'Test', true, 'Hebron', 20.20), (2, 'Other', true, 'Hebron', 0)");
             execute("CREATE TABLE menu_items (item_id INT PRIMARY KEY, restaurant_id INT REFERENCES restaurants, price NUMERIC(10,2), is_available BOOLEAN)");
             execute("INSERT INTO menu_items VALUES (1, 1, 10.10, true), (2, 1, 20, false), (3, 2, 20, true)");
+            execute("CREATE TABLE drivers (driver_id INT PRIMARY KEY, user_id INT REFERENCES users(user_id))");
             execute("CREATE TABLE orders (order_id SERIAL PRIMARY KEY, user_id INT REFERENCES users, restaurant_id INT REFERENCES restaurants, "
-                    + "driver_id INT, order_type VARCHAR(20) NOT NULL DEFAULT 'Standard', status TEXT NOT NULL DEFAULT 'Pending', "
+                    + "driver_id INT REFERENCES drivers(driver_id), order_type VARCHAR(20) NOT NULL DEFAULT 'Standard', status TEXT NOT NULL DEFAULT 'Pending', "
                     + "delivery_address VARCHAR(255), scheduled_for TIMESTAMP, delivery_distance NUMERIC(8,2), "
                     + "delivery_fee NUMERIC(10,2) NOT NULL DEFAULT 0, food_subtotal NUMERIC(10,2) NOT NULL, "
                     + "pricing_strategy VARCHAR(40) NOT NULL DEFAULT 'Normal Pricing', discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0, "

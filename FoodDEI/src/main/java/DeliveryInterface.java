@@ -7,8 +7,8 @@ import javax.swing.table.DefaultTableModel;
 
 public class DeliveryInterface extends JFrame {
     private final User manager;
-    private final DeliveryService service = new DeliveryService();
-    private final PaymentService payments = new PaymentService();
+    private final DeliveryService service;
+    private final PaymentService payments;
     private final DefaultTableModel orders = tableModel(new String[] {
         "Order ID", "Restaurant", "Customer", "Status", "Type", "Scheduled For", "Driver", "Distance (km)", "Final Bill", "Payment" });
     private final DefaultTableModel drivers = tableModel(new String[] {
@@ -17,7 +17,13 @@ public class DeliveryInterface extends JFrame {
     private final JTable driverTable = new JTable(drivers);
 
     public DeliveryInterface(User manager) {
+        this(manager, new DeliveryService(), new PaymentService());
+    }
+
+    public DeliveryInterface(User manager, DeliveryService service, PaymentService payments) {
         this.manager = manager;
+        this.service = service;
+        this.payments = payments;
         setTitle("Delivery Assignment");
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         JTabbedPane tabs = new JTabbedPane();

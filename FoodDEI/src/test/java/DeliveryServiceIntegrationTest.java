@@ -3,17 +3,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.sql.*;
 import java.util.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
 
 public class DeliveryServiceIntegrationTest {
     private static final String SCHEMA = "sprint3_test_" + UUID.randomUUID().toString().replace("-", "");
     private static final User MANAGER = new User(1, "Manager", "manager@test", "Manager");
 
-
-    // No email or SMS is sent during tests.
-    private static class MockNotificationService implements NotificationService {
-        final List<String> messages = new ArrayList<String>();
-        public void send(Connection c, int orderId, String message) { messages.add(message); }
-    }
 
     @Test
     void driverTypesFollowTheirLimits() {
@@ -47,8 +43,8 @@ public class DeliveryServiceIntegrationTest {
                 s.execute("CREATE SCHEMA " + SCHEMA); created = true;
             }
             setup();
-            MockNotificationService mock = new MockNotificationService();
-            DeliveryService service = new DeliveryService(DeliveryServiceIntegrationTest::open, mock);
+            NotificationService notificationMock = mock(NotificationService.class);
+            DeliveryService service = new DeliveryService(DeliveryServiceIntegrationTest::open, notificationMock);
             reject(() -> service.assignDriver(null, 1, "Nearest Driver"));
             reject(() -> service.assignDriver(new User(2, "Customer", "c@test", "Customer"), 1, "Nearest Driver"));
             reject(() -> service.assignDriver(new User(3, "Other", "m@test", "Manager"), 1, "Nearest Driver"));
@@ -56,8 +52,7 @@ public class DeliveryServiceIntegrationTest {
             check(service.assignDriver(MANAGER, 1, "Nearest Driver") == 1, "Nearest available driver selected");
             check(scalar("SELECT driver_id FROM orders WHERE order_id=1") == 1, "Driver saved on order");
             check(scalar("SELECT count(*) FROM drivers WHERE driver_id=1 AND status='Busy'") == 1, "Driver becomes Busy");
-            check(mock.messages.size() == 2 && mock.messages.get(0).contains("assigned")
-                    && mock.messages.get(1).contains("assigned"), "Customer and restaurant observers receive assignment notifications");
+            verify(notificationMock, times(2)).send(any(Connection.class), eq(1), anyInt(), anyString(), contains("assigned"));
             reject(() -> service.assignDriver(MANAGER, 1, "Nearest Driver"));
             check(service.assignDriver(MANAGER, 2, "Fastest Driver") == 2, "Fastest estimated trip selected");
             reject(() -> service.assignDriver(MANAGER, 3, "Nearest Driver"));
@@ -67,8 +62,8 @@ public class DeliveryServiceIntegrationTest {
             service.changeStatus(MANAGER, 1, "Ready");
             service.changeStatus(MANAGER, 1, "Out for Delivery");
             service.changeStatus(MANAGER, 1, "Delivered");
-            check(mock.messages.get(mock.messages.size()-2).contains("Out for Delivery"), "Out for delivery notification generated");
-            check(mock.messages.get(mock.messages.size()-1).contains("Delivered"), "Delivered notification generated");
+            verify(notificationMock, times(2)).send(any(Connection.class), eq(1), anyInt(), anyString(), contains("Out for Delivery"));
+            verify(notificationMock, times(2)).send(any(Connection.class), eq(1), anyInt(), anyString(), contains("Delivered"));
             check(scalar("SELECT count(*) FROM order_status_history WHERE order_id=1") == 4, "Status history saved");
             check(scalar("SELECT count(*) FROM drivers WHERE driver_id=1 AND status='Available'") == 1, "Delivered driver is available again");
             reject(() -> service.changeStatus(MANAGER, 1, "Delivered"));
@@ -76,7 +71,7 @@ public class DeliveryServiceIntegrationTest {
             reject(() -> service.changeStatus(MANAGER, 4, "Out for Delivery"));
             reject(() -> service.assignDriver(MANAGER, 5, "Nearest Driver"));
             service.changeStatus(MANAGER, 5, "Confirmed");
-            check(mock.messages.get(mock.messages.size()-1).contains("Confirmed"), "Other status changes notify too");
+            verify(notificationMock, times(2)).send(any(Connection.class), eq(5), anyInt(), anyString(), contains("Confirmed"));
 
             execute("UPDATE drivers SET status='Available' WHERE driver_id IN (1,2)");
             check(service.assignDriver(MANAGER, 3, "Fastest Driver") == 2, "Faster driver wins despite being farther away");

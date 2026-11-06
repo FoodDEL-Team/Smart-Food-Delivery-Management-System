@@ -2,8 +2,27 @@ import java.util.*;
 import javax.swing.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import java.math.BigDecimal;
 
 public class DeliveryScreenTest extends SwingTestSupport {
+    @Test
+    void cashPaymentActionDelegatesToMockedPaymentService() throws Exception {
+        int id = new OrderService(db::open).placeOrder(customer, 1, Collections.singletonMap(1, 1), "Main Street 12", "Hebron");
+        db.execute("UPDATE orders SET status='Delivered' WHERE order_id=" + id);
+        PaymentService payments = mock(PaymentService.class);
+        onEdt(() -> {
+            DeliveryInterface screen = new DeliveryInterface(manager,
+                    new DeliveryService(db::open, new DatabaseNotificationService()), payments);
+            JTable orders = (JTable) field(screen, "orderTable");
+            orders.setRowSelectionInterval(0, 0);
+            inputs.add("10.00");
+            click(screen, "Record Cash Payment");
+            try { verify(payments).processCash(manager, id, new BigDecimal("10.00")); }
+            catch (Exception ex) { throw new AssertionError(ex); }
+        });
+    }
+
     @Test
     void managerCanManageDriverAndDeliverPaidOrderFromScreen() throws Exception {
         int id = new OrderService(db::open).placeOrder(customer, 1, Collections.singletonMap(1, 1), "Main Street 12", "Hebron");
