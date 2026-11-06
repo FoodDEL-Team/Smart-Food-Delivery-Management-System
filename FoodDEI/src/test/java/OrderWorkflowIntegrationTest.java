@@ -20,8 +20,8 @@ public class OrderWorkflowIntegrationTest {
             db.execute("INSERT INTO restaurants (restaurant_id,manager_id,name,address,delivery_zone,minimum_order) "
                     + "VALUES (1,2,'Test Restaurant','Main Street 12','Hebron',0)");
             db.execute("INSERT INTO menu_items (item_id,restaurant_id,name,price) VALUES (1,1,'Meal',10.10)");
-            db.execute("INSERT INTO drivers (name,phone,driver_type,distance_to_restaurant,average_speed,location_restaurant_id) "
-                    + "VALUES ('Driver','123','Car',1,40,1)");
+            db.execute("INSERT INTO drivers (user_id,name,phone,driver_type,distance_to_restaurant,average_speed,location_restaurant_id) "
+                    + "VALUES (4,'Driver','123','Car',1,40,1)");
             OrderService orders = new OrderService(db::open);
             DeliveryService deliveries = new DeliveryService(db::open, new DatabaseNotificationService());
             PaymentService payments = new PaymentService(db::open);
@@ -64,8 +64,8 @@ public class OrderWorkflowIntegrationTest {
                     payments.processCash(MANAGER, id, finalBill);
                     check("Paid".equals(orders.listOrders(CUSTOMER).get(0).paymentStatus), "Delivered order paid");
                     reject(() -> payments.processCash(MANAGER, id, finalBill));
-                    check(db.scalar("SELECT count(*) FROM notifications WHERE order_id=" + id) == 7,
-                            "Checkout, assignment and every stage generate notifications");
+                    check(db.scalar("SELECT count(*) FROM notifications WHERE order_id=" + id) == 19,
+                            "Checkout, assignment and every stage notify the customer, restaurant, and driver");
                     check(db.scalar("SELECT count(*) FROM drivers WHERE status='Available'") == 1, "Driver released after delivery");
                 }
             }

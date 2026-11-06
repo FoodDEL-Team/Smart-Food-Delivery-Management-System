@@ -36,12 +36,15 @@ public class DriverDashboard extends JFrame {
         add(new JScrollPane(new JTable(model)), BorderLayout.CENTER);
 
         JButton refresh = new JButton("Refresh Deliveries");
+        JButton notifications = new JButton("My Notifications");
         JButton signOut = new JButton("Sign Out");
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         actions.add(refresh);
+        actions.add(notifications);
         actions.add(signOut);
         add(actions, BorderLayout.SOUTH);
         refresh.addActionListener(event -> loadDeliveries());
+        notifications.addActionListener(event -> NotificationInbox.show(this, driver));
         signOut.addActionListener(event -> signOut());
 
         setSize(850, 420);

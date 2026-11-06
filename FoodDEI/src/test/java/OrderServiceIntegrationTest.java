@@ -97,8 +97,8 @@ public class OrderServiceIntegrationTest {
             }
             execute("CREATE TABLE users (user_id INT PRIMARY KEY)");
             execute("INSERT INTO users VALUES (1), (2)");
-            execute("CREATE TABLE restaurants (restaurant_id INT PRIMARY KEY, name TEXT, is_open BOOLEAN, delivery_zone TEXT, minimum_order NUMERIC(10,2))");
-            execute("INSERT INTO restaurants VALUES (1, 'Test', true, 'Hebron', 20.20), (2, 'Other', true, 'Hebron', 0)");
+            execute("CREATE TABLE restaurants (restaurant_id INT PRIMARY KEY, manager_id INT REFERENCES users(user_id), name TEXT, is_open BOOLEAN, delivery_zone TEXT, minimum_order NUMERIC(10,2))");
+            execute("INSERT INTO restaurants (restaurant_id, name, is_open, delivery_zone, minimum_order) VALUES (1, 'Test', true, 'Hebron', 20.20), (2, 'Other', true, 'Hebron', 0)");
             execute("CREATE TABLE menu_items (item_id INT PRIMARY KEY, restaurant_id INT REFERENCES restaurants, price NUMERIC(10,2), is_available BOOLEAN)");
             execute("INSERT INTO menu_items VALUES (1, 1, 10.10, true), (2, 1, 20, false), (3, 2, 20, true)");
             execute("CREATE TABLE orders (order_id SERIAL PRIMARY KEY, user_id INT REFERENCES users, restaurant_id INT REFERENCES restaurants, "
@@ -110,7 +110,7 @@ public class OrderServiceIntegrationTest {
             execute("CREATE TABLE order_items (order_item_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, item_id INT REFERENCES menu_items, quantity INT CHECK (quantity>0), price_at_order NUMERIC(10,2))");
             execute("CREATE TABLE order_status_history (history_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, status TEXT)");
             execute("CREATE TABLE payments (payment_id SERIAL PRIMARY KEY, order_id INT UNIQUE REFERENCES orders, method VARCHAR(20) NOT NULL DEFAULT 'Cash', amount NUMERIC(10,2) NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'Pending', paid_at TIMESTAMP)");
-            execute("CREATE TABLE notifications (notification_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, message VARCHAR(500), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, status VARCHAR(20) DEFAULT 'Pending')");
+            execute("CREATE TABLE notifications (notification_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, recipient_user_id INT REFERENCES users(user_id), recipient_role VARCHAR(20), message VARCHAR(500), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, status VARCHAR(20) DEFAULT 'Pending')");
         }
         void cleanup() throws SQLException {
             if (created) try (Connection c = DBConnection.connect(); Statement s = c.createStatement()) {

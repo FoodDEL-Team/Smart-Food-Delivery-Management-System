@@ -155,6 +155,8 @@ CREATE TABLE order_status_history (
 CREATE TABLE notifications (
     notification_id SERIAL PRIMARY KEY,
     order_id INT NOT NULL,
+    recipient_user_id INT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    recipient_role VARCHAR(20) NOT NULL,
     message VARCHAR(500) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     status VARCHAR(20) NOT NULL DEFAULT 'Pending',
@@ -164,9 +166,11 @@ CREATE TABLE notifications (
         REFERENCES orders (order_id)
         ON DELETE CASCADE,
 
-    CHECK (status IN ('Pending', 'Sent', 'Failed'))
+    CHECK (status IN ('Pending', 'Sent', 'Failed')),
+    CHECK (recipient_role IN ('Customer', 'Restaurant', 'Driver'))
 );
 
 CREATE INDEX idx_notifications_order_id ON notifications (order_id);
+CREATE INDEX idx_notifications_recipient_user_id ON notifications (recipient_user_id);
 
 COMMIT;

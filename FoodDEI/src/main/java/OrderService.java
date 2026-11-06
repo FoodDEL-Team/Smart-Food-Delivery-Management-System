@@ -8,11 +8,13 @@ public class OrderService {
     public interface ConnectionSource { Connection open() throws SQLException; }
     private final ConnectionSource connections;
     private final NotificationService notifications;
+    private final OrderStatusSubject statusSubject;
     public OrderService() { this(DBConnection::connect, new EmailNotificationService()); }
     public OrderService(ConnectionSource connections) { this(connections, new DatabaseNotificationService()); }
     public OrderService(ConnectionSource connections, NotificationService notifications) {
         this.connections = connections;
         this.notifications = notifications;
+        this.statusSubject = new OrderStatusSubject(notifications);
     }
 
     public static final class OrderSummary {
@@ -205,6 +207,6 @@ public class OrderService {
         try (PreparedStatement s = c.prepareStatement("INSERT INTO order_status_history (order_id, status) VALUES (?, ?)")) {
             s.setInt(1, id); s.setString(2, status); s.executeUpdate();
         }
-        notifications.send(c, id, "Order #" + id + " status: " + status + ".");
+        statusSubject.notifyStatus(c, id, "Order #" + id + " status: " + status + ".");
     }
 }

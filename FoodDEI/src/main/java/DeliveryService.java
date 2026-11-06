@@ -4,6 +4,7 @@ import java.sql.*;
 public class DeliveryService {
     private final OrderService.ConnectionSource connections;
     private final NotificationService notifications;
+    private final OrderStatusSubject statusSubject;
 
     public DeliveryService() {
         this(DBConnection::connect, new EmailNotificationService());
@@ -12,6 +13,7 @@ public class DeliveryService {
     public DeliveryService(OrderService.ConnectionSource connections, NotificationService notifications) {
         this.connections = connections;
         this.notifications = notifications;
+        this.statusSubject = new OrderStatusSubject(notifications);
     }
 
     public void setDistance(User manager, int orderId, BigDecimal distance) throws SQLException {
@@ -60,8 +62,7 @@ public class DeliveryService {
 
     public int assignDriver(User manager, int orderId, String strategy) throws SQLException {
         requireManager(manager);
-        if (!"Nearest Driver".equals(strategy) && !"Fastest Driver".equals(strategy))
-            throw new IllegalArgumentException("Select a driver strategy.");
+        DriverAssignmentStrategy assignment = DriverAssignmentStrategy.named(strategy);
         try (Connection c = connections.open()) {
             c.setAutoCommit(false);
             try {
@@ -103,12 +104,8 @@ public class DeliveryService {
                             DriverType type = DriverType.named(r.getString("driver_type"));
                             if (!type.canDeliver(orderDistance, orderUnits, r.getBigDecimal("max_distance"), toRestaurant))
                                 continue;
-                            double score = toRestaurant.doubleValue();
-                            if ("Fastest Driver".equals(strategy)) {
-                                double speed = r.getDouble("average_speed");
-                                if (speed <= 0) continue;
-                                score = (score + orderDistance.doubleValue()) / speed;
-                            }
+                            double score = assignment.score(toRestaurant, orderDistance, r.getBigDecimal("average_speed"));
+                            if (Double.isInfinite(score)) continue;
                             if (score < best) {
                                 best = score;
                                 selected = r.getInt("driver_id");
@@ -125,7 +122,7 @@ public class DeliveryService {
                 try (PreparedStatement s = c.prepareStatement("UPDATE orders SET driver_id=? WHERE order_id=?")) {
                     s.setInt(1, selected); s.setInt(2, orderId); s.executeUpdate();
                 }
-                notifications.send(c, orderId, "Driver " + name + " has been assigned to your order #" + orderId + ".");
+                statusSubject.notifyStatus(c, orderId, "Driver " + name + " has been assigned to your order #" + orderId + ".");
                 c.commit();
                 return selected;
             } catch (SQLException | RuntimeException ex) {
@@ -167,7 +164,7 @@ public class DeliveryService {
                         s.setInt(1, driver); s.executeUpdate();
                     }
                 }
-                notifications.send(c, orderId, "Order #" + orderId + " status: " + next + ".");
+                statusSubject.notifyStatus(c, orderId, "Order #" + orderId + " status: " + next + ".");
                 c.commit();
             } catch (SQLException | RuntimeException ex) {
                 c.rollback();

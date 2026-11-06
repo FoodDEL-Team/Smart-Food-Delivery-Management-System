@@ -56,7 +56,8 @@ public class DeliveryServiceIntegrationTest {
             check(service.assignDriver(MANAGER, 1, "Nearest Driver") == 1, "Nearest available driver selected");
             check(scalar("SELECT driver_id FROM orders WHERE order_id=1") == 1, "Driver saved on order");
             check(scalar("SELECT count(*) FROM drivers WHERE driver_id=1 AND status='Busy'") == 1, "Driver becomes Busy");
-            check(mock.messages.size() == 1 && mock.messages.get(0).contains("assigned"), "Assignment notification generated");
+            check(mock.messages.size() == 2 && mock.messages.get(0).contains("assigned")
+                    && mock.messages.get(1).contains("assigned"), "Customer and restaurant observers receive assignment notifications");
             reject(() -> service.assignDriver(MANAGER, 1, "Nearest Driver"));
             check(service.assignDriver(MANAGER, 2, "Fastest Driver") == 2, "Fastest estimated trip selected");
             reject(() -> service.assignDriver(MANAGER, 3, "Nearest Driver"));
@@ -88,7 +89,7 @@ public class DeliveryServiceIntegrationTest {
             stored.assignDriver(MANAGER, 4, "Nearest Driver");
             stored.changeStatus(MANAGER, 4, "Out for Delivery");
             stored.changeStatus(MANAGER, 4, "Delivered");
-            check(scalar("SELECT count(*) FROM notifications WHERE order_id=4") == 3, "Delivery notifications persisted");
+            check(scalar("SELECT count(*) FROM notifications WHERE order_id=4") == 6, "Customer and restaurant notifications persisted");
 
             NotificationService failing = (c, id, message) -> { throw new SQLException("Test notification failure"); };
             DeliveryService broken = new DeliveryService(DeliveryServiceIntegrationTest::open, failing);
@@ -147,6 +148,6 @@ public class DeliveryServiceIntegrationTest {
         execute("CREATE TABLE order_items (order_item_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, quantity INT NOT NULL)");
         execute("INSERT INTO order_items (order_id, quantity) VALUES (1,1),(2,1),(3,1),(4,1),(5,1)");
         execute("CREATE TABLE order_status_history (history_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, status TEXT)");
-        execute("CREATE TABLE notifications (notification_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, message VARCHAR(500))");
+        execute("CREATE TABLE notifications (notification_id SERIAL PRIMARY KEY, order_id INT REFERENCES orders, recipient_user_id INT REFERENCES users(user_id), recipient_role VARCHAR(20), message VARCHAR(500))");
     }
 }

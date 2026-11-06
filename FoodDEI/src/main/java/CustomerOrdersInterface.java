@@ -65,7 +65,7 @@ public class CustomerOrdersInterface extends JFrame {
         };
         try (Connection c = DBConnection.connect(); PreparedStatement s = c.prepareStatement(
                 "SELECT n.order_id, n.message, n.created_at FROM notifications n "
-                + "JOIN orders o ON o.order_id=n.order_id WHERE o.user_id=? ORDER BY n.notification_id DESC")) {
+                + "WHERE n.recipient_user_id=? ORDER BY n.notification_id DESC")) {
             s.setInt(1, customer.getUserId());
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) messages.addRow(new Object[] { r.getInt(1), r.getString(2), r.getTimestamp(3) });
