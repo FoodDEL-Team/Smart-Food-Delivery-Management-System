@@ -77,7 +77,7 @@ public class ManagerScreenTest extends SwingTestSupport {
             assertEquals(1, db.scalar("SELECT count(*) FROM restaurants"));
             db.execute("ALTER TABLE restaurants RENAME COLUMN manager_id TO hidden_manager_id");
             assertEquals(false, call(screen, "loadRestaurants"));
-            messageContains("ownership update");
+            messageContains("restaurant ownership");
         });
     }
 }
