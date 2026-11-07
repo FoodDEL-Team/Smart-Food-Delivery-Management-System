@@ -5,21 +5,59 @@ import java.sql.*;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
+/**
+ * Provides the manager screen for order distance, driver assignment, lifecycle changes, driver profiles and cash recording. Driver profile SQL is executed directly by this screen.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class DeliveryInterface extends JFrame {
+    /**
+     * Manager whose restaurant orders and catalog are managed.
+     */
     private final User manager;
+    /**
+     * Application service used by the screen.
+     */
     private final DeliveryService service;
+    /**
+     * Cash payment service used by the delivery screen.
+     */
     private final PaymentService payments;
+    /**
+     * Order service or order table model used by this screen.
+     */
     private final DefaultTableModel orders = tableModel(new String[] {
         "Order ID", "Restaurant", "Customer", "Status", "Type", "Scheduled For", "Driver", "Distance (km)", "Final Bill", "Payment" });
+    /**
+     * Table model containing displayed driver profiles.
+     */
     private final DefaultTableModel drivers = tableModel(new String[] {
         "Driver ID", "Name", "Phone", "Vehicle", "Status", "Distance to restaurant (km)", "Speed (km/h)", "Max distance / range (km)", "Restaurant ID", "Max item units" });
+    /**
+     * Table displaying managed orders.
+     */
     private final JTable orderTable = new JTable(orders);
+    /**
+     * Table displaying driver profile data.
+     */
     private final JTable driverTable = new JTable(drivers);
 
+    /**
+     * Creates the DeliveryInterface instance using the supplied collaborators and stored values. The constructor initializes the screen and may load its initial database records.
+     *
+     * @param manager signed in manager performing the operation
+     */
     public DeliveryInterface(User manager) {
         this(manager, new DeliveryService(), new PaymentService());
     }
 
+    /**
+     * Creates the DeliveryInterface instance using the supplied collaborators and stored values. The constructor initializes the screen and may load its initial database records.
+     *
+     * @param manager signed in manager performing the operation
+     * @param service application service used by the screen
+     * @param payments cash payment service invoked by the screen
+     */
     public DeliveryInterface(User manager, DeliveryService service, PaymentService payments) {
         this.manager = manager;
         this.service = service;
@@ -74,18 +112,33 @@ public class DeliveryInterface extends JFrame {
         reload();
     }
 
+    /**
+     * Creates a noneditable table model with the supplied column labels.
+     *
+     * @param columns table column labels
+     * @return a table model with noneditable cells
+     */
     private static DefaultTableModel tableModel(String[] columns) {
         return new DefaultTableModel(columns, 0) {
             public boolean isCellEditable(int row, int column) { return false; }
         };
     }
 
+    /**
+     * Reads the selected order identifier and rejects an empty selection.
+     *
+     * @return the selected order identifier
+     * @throws IllegalArgumentException if the supplied value or caller does not satisfy this operation's validation rules
+     */
     private int selectedOrder() {
         int row = orderTable.getSelectedRow();
         if (row < 0) throw new IllegalArgumentException("Select an order first.");
         return ((Number) orders.getValueAt(row, 0)).intValue();
     }
 
+    /**
+     * Reloads the screen's order or driver records from the service and database.
+     */
     private void reload() {
         try (Connection c = DBConnection.connect()) {
             orders.setRowCount(0);
@@ -115,6 +168,9 @@ public class DeliveryInterface extends JFrame {
         } catch (SQLException ex) { error(ex); }
     }
 
+    /**
+     * Prompts for an exact decimal cash amount and delegates payment recording to PaymentService.
+     */
     private void recordCashPayment() {
         try {
             int id = selectedOrder();
@@ -126,6 +182,9 @@ public class DeliveryInterface extends JFrame {
         } catch (SQLException | IllegalArgumentException | ArithmeticException ex) { error(ex); }
     }
 
+    /**
+     * Prompts for delivery distance, delegates the update to DeliveryService and reloads the screen.
+     */
     private void setDistance() {
         try {
             int id = selectedOrder();
@@ -137,6 +196,11 @@ public class DeliveryInterface extends JFrame {
         } catch (SQLException | IllegalArgumentException ex) { error(ex); }
     }
 
+    /**
+     * Collects driver profile details and inserts or updates a nonbusy driver; this screen's SQL does not enforce driver ownership.
+     *
+     * @param editing true to edit the selected driver; false to create a new profile
+     */
     private void driverForm(boolean editing) {
         int row = driverTable.getSelectedRow();
         if (editing && row < 0) { error(new IllegalArgumentException("Select a driver first.")); return; }
@@ -217,18 +281,55 @@ public class DeliveryInterface extends JFrame {
         } catch (SQLException | IllegalArgumentException ex) { error(ex); }
     }
 
+    /**
+     * Reads a driver table cell as text, returning an empty string for null.
+     *
+     * @param row table row index
+     * @param column table column index
+     * @return the cell text, or an empty string for null
+     */
     private String value(int row, int column) {
         Object value = drivers.getValueAt(row, column);
         return value == null ? "" : value.toString();
     }
 
+    /**
+     * Identifies a managed restaurant selected as the reference location for driver distance data.
+     *
+     * @since 0.0.1-SNAPSHOT
+     */
     private static class RestaurantChoice {
+        /**
+         * Stored id value used by RestaurantChoice.
+         */
         final int id;
+        /**
+         * Stored name value used by RestaurantChoice.
+         */
         final String name;
+        /**
+         * Creates the RestaurantChoice instance using the supplied collaborators and stored values.
+         *
+         * @param id database identifier represented by this value object
+         * @param name display name to store
+         */
         RestaurantChoice(int id, String name) { this.id = id; this.name = name; }
+        /**
+         * Returns the display name used by Swing list and selector controls.
+         *
+         * @return the display name
+         */
         public String toString() { return name; }
     }
 
+    /**
+     * Parses a nonnegative decimal no larger than 999999.99 with at most two fractional digits, optionally requiring strict positivity.
+     *
+     * @param text numeric text to parse
+     * @param positive true to require a value greater than zero
+     * @return the validated number with scale two
+     * @throws IllegalArgumentException if the supplied value or caller does not satisfy this operation's validation rules
+     */
     private BigDecimal number(String text, boolean positive) {
         try {
             BigDecimal value = new BigDecimal(text.trim());
@@ -240,6 +341,11 @@ public class DeliveryInterface extends JFrame {
         }
     }
 
+    /**
+     * Displays a delivery management error in a message dialog.
+     *
+     * @param ex failure whose message is shown
+     */
     private void error(Exception ex) {
         JOptionPane.showMessageDialog(this, ex.getMessage(), "Delivery", JOptionPane.ERROR_MESSAGE);
     }

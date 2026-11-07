@@ -9,9 +9,23 @@ import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
 
 /** Shared in-app inbox for customer, restaurant manager, and driver observers. */
+/**
+ * Provides a shared recipient scoped Swing view of stored order notifications for customers, managers and drivers.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public final class NotificationInbox {
+    /**
+     * Creates the NotificationInbox instance with its default application configuration.
+     */
     private NotificationInbox() { }
 
+    /**
+     * Loads notifications scoped to the supplied user and displays them in a Swing dialog.
+     *
+     * @param parent parent component for the notification dialog
+     * @param user user whose role or notification scope is used
+     */
     public static void show(Component parent, User user) {
         DefaultTableModel model = new DefaultTableModel(new Object[] { "Order", "Message", "Date" }, 0) {
             @Override public boolean isCellEditable(int row, int column) { return false; }

@@ -26,27 +26,77 @@ import java.util.Map;
 import javax.swing.table.DefaultTableModel;
 
 
+/**
+ * Displays open restaurants and available menu items, maintains a single restaurant cart, and submits customer orders with pricing and scheduling choices.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class CustomerBrowseInterface extends JFrame {
+    /**
+     * Sign in screen restored when the user signs out.
+     */
     private final SignInterface signIn;
+    /**
+     * Customer whose orders or cart are managed.
+     */
     private final User customer;
+    /**
+     * Order service or order table model used by this screen.
+     */
     private final OrderService orders = new OrderService();
+    /**
+     * Menu item identifiers mapped to accumulated cart quantities.
+     */
     private final Map<Integer, Integer> cart = new LinkedHashMap<Integer, Integer>();
+    /**
+     * Display names for items currently in the cart.
+     */
     private final Map<Integer, String> cartNames = new LinkedHashMap<Integer, String>();
+    /**
+     * Displayed item prices used for the cart estimate.
+     */
     private final Map<Integer, BigDecimal> cartPrices = new LinkedHashMap<Integer, BigDecimal>();
+    /**
+     * Restaurant to which the nonempty cart belongs, or null for an empty cart.
+     */
     private Integer cartRestaurantId;
+    /**
+     * Read only cart table model.
+     */
     private final DefaultTableModel cartModel = new DefaultTableModel(
             new Object[] { "Item ID", "Item", "Quantity", "Subtotal" }, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
+    /**
+     * Label displaying the estimated food subtotal.
+     */
     private final JLabel cartTotal = new JLabel("Estimated total: 0.00");
+    /**
+     * List model of open restaurants available to customers.
+     */
     private final DefaultListModel<Restaurant> restaurantModel = new DefaultListModel<Restaurant>();
+    /**
+     * Swing list used to select a restaurant.
+     */
     private final JList<Restaurant> restaurantList = new JList<Restaurant>(restaurantModel);
+    /**
+     * Label displaying the selected restaurant's catalog policies.
+     */
     private final JLabel details = new JLabel("Choose a restaurant to view its menu.");
+    /**
+     * Read only menu table model.
+     */
     private final DefaultTableModel menuModel = new DefaultTableModel(
             new Object[] { "Item ID", "Menu Item", "Price" }, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
 
+    /**
+     * Creates the CustomerBrowseInterface instance using the supplied collaborators and stored values. The constructor initializes the screen and may load its initial database records.
+     *
+     * @param customer signed in customer performing the operation
+     * @param signIn sign in screen to restore when navigating back
+     */
     public CustomerBrowseInterface(User customer, SignInterface signIn) {
         this.signIn = signIn;
         this.customer = customer;
@@ -165,6 +215,9 @@ public class CustomerBrowseInterface extends JFrame {
         loadRestaurants();
     }
 
+    /**
+     * Loads open restaurants and selects the first restaurant when available.
+     */
     private void loadRestaurants() {
         restaurantModel.clear();
         String sql = "SELECT restaurant_id, name, address, delivery_zone, minimum_order "
@@ -187,6 +240,9 @@ public class CustomerBrowseInterface extends JFrame {
         }
     }
 
+    /**
+     * Loads menu rows for the selected restaurant; the customer catalog includes only available items.
+     */
     private void loadMenu() {
         menuModel.setRowCount(0);
         Restaurant restaurant = restaurantList.getSelectedValue();
@@ -209,6 +265,9 @@ public class CustomerBrowseInterface extends JFrame {
         }
     }
 
+    /**
+     * Rebuilds the cart rows and estimated food subtotal from the current cart quantities and displayed prices.
+     */
     private void refreshCart() {
         cartModel.setRowCount(0);
         BigDecimal total = new BigDecimal("0.00");
@@ -220,10 +279,23 @@ public class CustomerBrowseInterface extends JFrame {
         cartTotal.setText("Estimated total: " + total.toPlainString());
     }
 
+    /**
+     * Escapes ampersand and angle bracket characters for the restaurant detail HTML label.
+     *
+     * @param value text value to escape, parse or normalize
+     * @return the escaped label text
+     */
     private String escape(String value) {
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
+    /**
+     * Parses a strict local date and time in yyyy-MM-dd HH:mm form.
+     *
+     * @param value text value to escape, parse or normalize
+     * @return the parsed local delivery time
+     * @throws IllegalArgumentException if the supplied value or caller does not satisfy this operation's validation rules
+     */
     private LocalDateTime parseScheduledFor(String value) {
         try {
             DateTimeFormatter format = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
@@ -234,20 +306,59 @@ public class CustomerBrowseInterface extends JFrame {
         }
     }
 
+    /**
+     * Displays a validation or database error in the screen's message dialog.
+     *
+     * @param message notification or validation message to display or store
+     */
     private void showError(String message) {
         JOptionPane.showMessageDialog(this, message, "Restaurant Catalog", JOptionPane.ERROR_MESSAGE);
     }
 
+    /**
+     * Stores restaurant display data loaded by the customer catalog. The list label is the restaurant name.
+     *
+     * @since 0.0.1-SNAPSHOT
+     */
     private static final class Restaurant {
+        /**
+         * Stored id value used by Restaurant.
+         */
         private final int id;
+        /**
+         * Stored name value used by Restaurant.
+         */
         private final String name;
+        /**
+         * Stored address value used by Restaurant.
+         */
         private final String address;
+        /**
+         * Stored zone value used by Restaurant.
+         */
         private final String zone;
+        /**
+         * Stored minimum order value used by Restaurant.
+         */
         private final String minimumOrder;
+        /**
+         * Creates the Restaurant instance using the supplied collaborators and stored values.
+         *
+         * @param id database identifier represented by this value object
+         * @param name display name to store
+         * @param address delivery address supplied by the customer
+         * @param zone delivery area to normalize
+         * @param minimumOrder minimum order display value
+         */
         private Restaurant(int id, String name, String address, String zone, String minimumOrder) {
             this.id = id; this.name = name; this.address = address;
             this.zone = zone; this.minimumOrder = minimumOrder;
         }
+        /**
+         * Returns the display name used by Swing list and selector controls.
+         *
+         * @return the display name
+         */
         @Override public String toString() { return name; }
     }
 }

@@ -4,11 +4,36 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+/**
+ * Records cash for a manager's Delivered order when the positive received amount exactly matches the final bill and its cash payment is Pending. Successful recording sets Paid but does not populate paid_at.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class PaymentService {
+    /**
+     * JDBC connection provider injected into this service.
+     */
     private final OrderService.ConnectionSource connections;
+    /**
+     * Creates the PaymentService instance with its default application configuration.
+     */
     public PaymentService() { this(DBConnection::connect); }
+    /**
+     * Creates the PaymentService instance using the supplied collaborators and stored values.
+     *
+     * @param connections connection source used for JDBC access
+     */
     public PaymentService(OrderService.ConnectionSource connections) { this.connections = connections; }
 
+    /**
+     * Marks the Pending Cash payment of the manager's Delivered order Paid when the positive received amount equals the final bill.
+     *
+     * @param manager signed in manager performing the operation
+     * @param orderId order database identifier
+     * @param received cash amount received, which must exactly match the final bill
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public void processCash(User manager, int orderId, BigDecimal received) throws SQLException {
         if (manager == null || !"Manager".equals(manager.getRole()))
             throw new IllegalArgumentException("Sign in as a manager to record cash payments.");

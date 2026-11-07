@@ -14,14 +14,34 @@ import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
 
 /** Driver view of deliveries assigned to the signed-in driver. */
+/**
+ * Displays orders assigned to the signed in driver's linked profile and provides access to that user's notifications.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class DriverDashboard extends JFrame {
+    /**
+     * Signed in driver whose linked profile identifies assigned orders.
+     */
     private final User driver;
+    /**
+     * Sign in screen restored when the user signs out.
+     */
     private final SignInterface signIn;
+    /**
+     * Read only table model for the records displayed by this screen.
+     */
     private final DefaultTableModel model = new DefaultTableModel(
             new Object[] { "Order ID", "Restaurant", "Status", "Customer", "Delivery Address", "Distance (km)", "Total" }, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
 
+    /**
+     * Creates the DriverDashboard instance using the supplied collaborators and stored values. The constructor initializes the screen and may load its initial database records.
+     *
+     * @param driver signed in driver whose deliveries are displayed
+     * @param signIn sign in screen to restore when navigating back
+     */
     public DriverDashboard(User driver, SignInterface signIn) {
         if (driver == null || !"Driver".equals(driver.getRole())) {
             throw new IllegalArgumentException("Sign in with a driver account to open this page.");
@@ -52,6 +72,9 @@ public class DriverDashboard extends JFrame {
         loadDeliveries();
     }
 
+    /**
+     * Loads deliveries assigned to a drivers row linked to the signed in user.
+     */
     private void loadDeliveries() {
         model.setRowCount(0);
         String sql = "SELECT o.order_id, r.name, o.status, c.name, o.delivery_address, "
@@ -74,6 +97,9 @@ public class DriverDashboard extends JFrame {
         }
     }
 
+    /**
+     * Closes this screen and restores sign in.
+     */
     private void signOut() {
         dispose();
         signIn.setLocationRelativeTo(null);

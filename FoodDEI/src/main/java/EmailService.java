@@ -3,19 +3,46 @@ import jakarta.mail.internet.*;
 
 import java.util.Properties;
 
+/**
+ * Sends plain text messages through Gmail SMTP with STARTTLS on port 587. Credentials are read from FOODDEI_SMTP_USERNAME and FOODDEI_SMTP_PASSWORD.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class EmailService {
 
+    /**
+     * SMTP sender read from FOODDEI_SMTP_USERNAME.
+     */
     private final String username = System.getenv("FOODDEI_SMTP_USERNAME");
+    /**
+     * SMTP credential read from FOODDEI_SMTP_PASSWORD.
+     */
     private final String password = System.getenv("FOODDEI_SMTP_PASSWORD");
 
+    /**
+     * Creates the EmailService instance with its default application configuration.
+     */
     public EmailService() {
     }
 
+    /**
+     * Checks whether both SMTP environment credentials are nonblank.
+     *
+     * @return true when both SMTP credentials are present
+     */
     public boolean isConfigured() {
         return username != null && !username.trim().isEmpty()
                 && password != null && !password.trim().isEmpty();
     }
 
+    /**
+     * Sends a plain text message using configured Gmail SMTP credentials and STARTTLS.
+     *
+     * @param to recipient email address
+     * @param subject email subject text
+     * @param body plain text email body
+     * @throws MessagingException if SMTP is unconfigured, address parsing fails or email delivery fails
+     */
     public void sendEmail(String to, String subject, String body) throws MessagingException {
         if (!isConfigured()) {
             throw new MessagingException("SMTP credentials are not configured.");

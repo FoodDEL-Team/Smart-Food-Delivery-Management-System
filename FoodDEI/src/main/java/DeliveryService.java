@@ -1,21 +1,53 @@
 import java.math.BigDecimal;
 import java.sql.*;
 
+/**
+ * Coordinates manager delivery operations with row locking and transactions. It calculates the final bill, assigns an eligible driver, enforces lifecycle transitions and generates notifications.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class DeliveryService {
+    /**
+     * JDBC connection provider injected into this service.
+     */
     private final OrderService.ConnectionSource connections;
+    /**
+     * Notification implementation used to deliver order updates.
+     */
     private final NotificationService notifications;
+    /**
+     * Observer subject used to notify order participants.
+     */
     private final OrderStatusSubject statusSubject;
 
+    /**
+     * Creates the DeliveryService instance with its default application configuration.
+     */
     public DeliveryService() {
         this(DBConnection::connect, new EmailNotificationService());
     }
 
+    /**
+     * Creates the DeliveryService instance using the supplied collaborators and stored values.
+     *
+     * @param connections connection source used for JDBC access
+     * @param notifications notification implementation receiving order updates
+     */
     public DeliveryService(OrderService.ConnectionSource connections, NotificationService notifications) {
         this.connections = connections;
         this.notifications = notifications;
         this.statusSubject = new OrderStatusSubject(notifications);
     }
 
+    /**
+     * Sets distance and recalculates the delivery fee, discount, final bill and pending payment before driver assignment.
+     *
+     * @param manager signed in manager performing the operation
+     * @param orderId order database identifier
+     * @param distance delivery distance in kilometres for delivery operations or pricing calculations
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public void setDistance(User manager, int orderId, BigDecimal distance) throws SQLException {
         requireManager(manager);
         if (distance == null || distance.signum() < 0 || distance.compareTo(new BigDecimal("999999.99")) > 0)
@@ -60,6 +92,16 @@ public class DeliveryService {
         }
     }
 
+    /**
+     * Locks the order and available candidate drivers, selects the best eligible driver, marks the driver Busy and notifies participants.
+     *
+     * @param manager signed in manager performing the operation
+     * @param orderId order database identifier
+     * @param strategy supported driver assignment strategy name
+     * @return the selected driver identifier
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public int assignDriver(User manager, int orderId, String strategy) throws SQLException {
         requireManager(manager);
         DriverAssignmentStrategy assignment = DriverAssignmentStrategy.named(strategy);
@@ -132,6 +174,15 @@ public class DeliveryService {
         }
     }
 
+    /**
+     * Advances a managed order by exactly one permitted lifecycle stage, records history and notifications, and releases its driver on delivery.
+     *
+     * @param manager signed in manager performing the operation
+     * @param orderId order database identifier
+     * @param next requested next lifecycle status
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public void changeStatus(User manager, int orderId, String next) throws SQLException {
         requireManager(manager);
         try (Connection c = connections.open()) {
@@ -173,6 +224,15 @@ public class DeliveryService {
         }
     }
 
+    /**
+     * Locks an order owned by the manager's restaurant and reads its current lifecycle status.
+     *
+     * @param c active JDBC connection
+     * @param manager signed in manager performing the operation
+     * @param orderId order database identifier
+     * @return the locked order's current status
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     */
     private String lockOrder(Connection c, User manager, int orderId) throws SQLException {
         try (PreparedStatement s = c.prepareStatement(
                 "SELECT o.status FROM orders o JOIN restaurants r ON o.restaurant_id=r.restaurant_id "
@@ -185,6 +245,12 @@ public class DeliveryService {
         }
     }
 
+    /**
+     * Rejects callers who are not signed in with the Manager role.
+     *
+     * @param user user whose role or notification scope is used
+     * @throws IllegalArgumentException if the supplied value or caller does not satisfy this operation's validation rules
+     */
     private void requireManager(User user) {
         if (user == null || !"Manager".equals(user.getRole()))
             throw new IllegalArgumentException("Sign in as a manager to manage deliveries.");

@@ -5,17 +5,66 @@ import java.time.Clock;
 import java.util.*;
 
 /** Validates orders against current catalog data and persists each operation atomically. */
+/**
+ * Validates customer order requests and atomically stores orders, item snapshots, pending cash payments, history and notifications. It also lists and conditionally cancels the customer's orders.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class OrderService {
-    public interface ConnectionSource { Connection open() throws SQLException; }
+    /**
+     * Supplies a JDBC connection to services. Implementations allow the application connection or an isolated test connection to be injected.
+     *
+     * @since 0.0.1-SNAPSHOT
+     */
+    public interface ConnectionSource { /**
+     * Supplies a JDBC connection for the calling service operation.
+     *
+     * @return a JDBC connection owned by the caller
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     */
+    Connection open() throws SQLException; }
+    /**
+     * JDBC connection provider injected into this service.
+     */
     private final ConnectionSource connections;
+    /**
+     * Notification implementation used to deliver order updates.
+     */
     private final NotificationService notifications;
+    /**
+     * Observer subject used to notify order participants.
+     */
     private final OrderStatusSubject statusSubject;
+    /**
+     * Clock used to check future scheduled delivery times.
+     */
     private final Clock clock;
+    /**
+     * Creates the OrderService instance with its default application configuration.
+     */
     public OrderService() { this(DBConnection::connect, new EmailNotificationService(), Clock.systemDefaultZone()); }
+    /**
+     * Creates the OrderService instance using the supplied collaborators and stored values.
+     *
+     * @param connections connection source used for JDBC access
+     */
     public OrderService(ConnectionSource connections) { this(connections, new DatabaseNotificationService(), Clock.systemDefaultZone()); }
+    /**
+     * Creates the OrderService instance using the supplied collaborators and stored values.
+     *
+     * @param connections connection source used for JDBC access
+     * @param notifications notification implementation receiving order updates
+     */
     public OrderService(ConnectionSource connections, NotificationService notifications) {
         this(connections, notifications, Clock.systemDefaultZone());
     }
+    /**
+     * Creates the OrderService instance using the supplied collaborators and stored values.
+     *
+     * @param connections connection source used for JDBC access
+     * @param notifications notification implementation receiving order updates
+     * @param clock clock used to validate scheduled order times
+     */
     public OrderService(ConnectionSource connections, NotificationService notifications, Clock clock) {
         this.connections = connections;
         this.notifications = notifications;
@@ -23,11 +72,43 @@ public class OrderService {
         this.clock = java.util.Objects.requireNonNull(clock, "clock");
     }
 
+    /**
+     * Holds the immutable values returned by a customer order listing, including type, schedule, pricing, payment state and monetary totals.
+     *
+     * @since 0.0.1-SNAPSHOT
+     */
     public static final class OrderSummary {
+        /**
+         * Stored id value used by OrderSummary.
+         */
         public final int id;
+        /**
+         * Stored restaurant, status, address, payment status, pricing strategy, order type values represented by this order summary.
+         */
         public final String restaurant, status, address, paymentStatus, pricingStrategy, orderType;
+        /**
+         * Stored scheduled for value used by OrderSummary.
+         */
         public final Timestamp scheduledFor;
+        /**
+         * Stored total, delivery fee, discount values represented by this order summary.
+         */
         public final BigDecimal total, deliveryFee, discount;
+        /**
+         * Creates the OrderSummary instance using the supplied collaborators and stored values.
+         *
+         * @param id database identifier represented by this value object
+         * @param restaurant restaurant display name
+         * @param status status value to record
+         * @param address delivery address supplied by the customer
+         * @param total final bill amount
+         * @param deliveryFee stored delivery fee
+         * @param discount fractional discount applied to the amount before discount
+         * @param paymentStatus stored payment status
+         * @param pricingStrategy stored pricing strategy name
+         * @param orderType order type policy to apply
+         * @param scheduledFor future local delivery time for a Scheduled order, otherwise null
+         */
         public OrderSummary(int id, String restaurant, String status, String address, BigDecimal total,
                             BigDecimal deliveryFee, BigDecimal discount, String paymentStatus, String pricingStrategy,
                             String orderType, Timestamp scheduledFor) {
@@ -38,27 +119,115 @@ public class OrderService {
         }
     }
 
+    /**
+     * Validates and places an order, including its item snapshots, pending cash payment, initial history and notifications, as one transaction.
+     *
+     * <p>Omitted policy arguments use Standard order type and Normal Pricing.
+     * A distance based delivery fee and promotional discount are finalized when
+     * the manager supplies delivery distance.</p>
+     *
+     * @param customer signed in customer performing the operation
+     * @param restaurantId restaurant database identifier
+     * @param quantities menu item identifiers mapped to positive whole quantities
+     * @param address delivery address supplied by the customer
+     * @param deliveryZone customer delivery area matched against the restaurant zone
+     * @return the generated order identifier
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
                           String address, String deliveryZone) throws SQLException {
         return placeOrder(customer, restaurantId, quantities, address, deliveryZone, "Normal Pricing", OrderType.standard());
     }
 
+    /**
+     * Validates and places an order, including its item snapshots, pending cash payment, initial history and notifications, as one transaction.
+     *
+     * <p>Omitted policy arguments use Standard order type and Normal Pricing.
+     * A distance based delivery fee and promotional discount are finalized when
+     * the manager supplies delivery distance.</p>
+     *
+     * @param customer signed in customer performing the operation
+     * @param restaurantId restaurant database identifier
+     * @param quantities menu item identifiers mapped to positive whole quantities
+     * @param address delivery address supplied by the customer
+     * @param deliveryZone customer delivery area matched against the restaurant zone
+     * @param pricingName supported pricing strategy name
+     * @return the generated order identifier
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
                           String address, String deliveryZone, String pricingName) throws SQLException {
         return placeOrder(customer, restaurantId, quantities, address, deliveryZone, pricingName, OrderType.standard());
     }
 
+    /**
+     * Validates and places an order, including its item snapshots, pending cash payment, initial history and notifications, as one transaction.
+     *
+     * <p>Omitted policy arguments use Standard order type and Normal Pricing.
+     * A distance based delivery fee and promotional discount are finalized when
+     * the manager supplies delivery distance.</p>
+     *
+     * @param customer signed in customer performing the operation
+     * @param restaurantId restaurant database identifier
+     * @param quantities menu item identifiers mapped to positive whole quantities
+     * @param address delivery address supplied by the customer
+     * @param deliveryZone customer delivery area matched against the restaurant zone
+     * @param pricingName supported pricing strategy name
+     * @param orderTypeName supported order type name
+     * @return the generated order identifier
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
                           String address, String deliveryZone, String pricingName, String orderTypeName) throws SQLException {
         return placeOrder(customer, restaurantId, quantities, address, deliveryZone, pricingName,
                 OrderType.named(orderTypeName), null);
     }
 
+    /**
+     * Validates and places an order, including its item snapshots, pending cash payment, initial history and notifications, as one transaction.
+     *
+     * <p>Omitted policy arguments use Standard order type and Normal Pricing.
+     * A distance based delivery fee and promotional discount are finalized when
+     * the manager supplies delivery distance.</p>
+     *
+     * @param customer signed in customer performing the operation
+     * @param restaurantId restaurant database identifier
+     * @param quantities menu item identifiers mapped to positive whole quantities
+     * @param address delivery address supplied by the customer
+     * @param deliveryZone customer delivery area matched against the restaurant zone
+     * @param pricingName supported pricing strategy name
+     * @param orderType order type policy to apply
+     * @return the generated order identifier
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
                           String address, String deliveryZone, String pricingName, OrderType orderType) throws SQLException {
         return placeOrder(customer, restaurantId, quantities, address, deliveryZone, pricingName, orderType, null);
     }
 
+    /**
+     * Validates and places an order, including its item snapshots, pending cash payment, initial history and notifications, as one transaction.
+     *
+     * <p>Omitted policy arguments use Standard order type and Normal Pricing.
+     * A distance based delivery fee and promotional discount are finalized when
+     * the manager supplies delivery distance.</p>
+     *
+     * @param customer signed in customer performing the operation
+     * @param restaurantId restaurant database identifier
+     * @param quantities menu item identifiers mapped to positive whole quantities
+     * @param address delivery address supplied by the customer
+     * @param deliveryZone customer delivery area matched against the restaurant zone
+     * @param pricingName supported pricing strategy name
+     * @param orderTypeName supported order type name
+     * @param scheduledFor future local delivery time for a Scheduled order, otherwise null
+     * @return the generated order identifier
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
                           String address, String deliveryZone, String pricingName, String orderTypeName,
                           LocalDateTime scheduledFor) throws SQLException {
@@ -66,6 +235,25 @@ public class OrderService {
                 OrderType.named(orderTypeName), scheduledFor);
     }
 
+    /**
+     * Validates and places an order, including its item snapshots, pending cash payment, initial history and notifications, as one transaction.
+     *
+     * <p>Omitted policy arguments use Standard order type and Normal Pricing.
+     * A distance based delivery fee and promotional discount are finalized when
+     * the manager supplies delivery distance.</p>
+     *
+     * @param customer signed in customer performing the operation
+     * @param restaurantId restaurant database identifier
+     * @param quantities menu item identifiers mapped to positive whole quantities
+     * @param address delivery address supplied by the customer
+     * @param deliveryZone customer delivery area matched against the restaurant zone
+     * @param pricingName supported pricing strategy name
+     * @param orderType order type policy to apply
+     * @param scheduledFor future local delivery time for a Scheduled order, otherwise null
+     * @return the generated order identifier
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
                           String address, String deliveryZone, String pricingName, OrderType orderType,
                           LocalDateTime scheduledFor) throws SQLException {
@@ -157,6 +345,14 @@ public class OrderService {
         }
     }
 
+    /**
+     * Changes only the owning customer's Pending order to Cancelled and records its history and notifications atomically.
+     *
+     * @param customer signed in customer performing the operation
+     * @param orderId order database identifier
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
+     */
     public void cancelOrder(User customer, int orderId) throws SQLException {
         requireCustomer(customer);
         try (Connection c = connections.open()) {
@@ -178,6 +374,13 @@ public class OrderService {
         }
     }
 
+    /**
+     * Loads the signed in customer's orders with pricing, type, schedule and payment information, newest first.
+     *
+     * @param customer signed in customer performing the operation
+     * @return customer order summaries in descending creation order
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     */
     public List<OrderSummary> listOrders(User customer) throws SQLException {
         requireCustomer(customer);
         List<OrderSummary> orders = new ArrayList<OrderSummary>();
@@ -195,10 +398,23 @@ public class OrderService {
         return orders;
     }
 
+    /**
+     * Rejects callers who are not signed in with the Customer role.
+     *
+     * @param user user whose role or notification scope is used
+     * @throws IllegalArgumentException if the supplied value or caller does not satisfy this operation's validation rules
+     */
     private static void requireCustomer(User user) {
         if (user == null || !"Customer".equals(user.getRole()))
             throw new IllegalArgumentException("Sign in as a customer to manage orders.");
     }
+    /**
+     * Trims and validates a 5 to 255 character address containing a letter and no control characters.
+     *
+     * @param address delivery address supplied by the customer
+     * @return the trimmed valid address
+     * @throws IllegalArgumentException if the supplied value or caller does not satisfy this operation's validation rules
+     */
     static String validateAddress(String address) {
         String value = address == null ? "" : address.trim();
         if (value.length() < 5 || value.length() > 255 || value.codePoints().noneMatch(Character::isLetter)
@@ -206,9 +422,23 @@ public class OrderService {
             throw new IllegalArgumentException("Enter a valid delivery address (5-255 characters, including street/building details).");
         return value;
     }
+    /**
+     * Trims, collapses whitespace and lowercases a delivery area using Locale.ROOT; null becomes an empty string.
+     *
+     * @param zone delivery area to normalize
+     * @return the normalized area string
+     */
     private static String normalizeZone(String zone) {
         return zone == null ? "" : zone.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
+    /**
+     * Inserts a status history row and notifies the order participants on the same connection.
+     *
+     * @param c active JDBC connection
+     * @param id database identifier represented by this value object
+     * @param status status value to record
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     */
     private void recordStatus(Connection c, int id, String status) throws SQLException {
         try (PreparedStatement s = c.prepareStatement("INSERT INTO order_status_history (order_id, status) VALUES (?, ?)")) {
             s.setInt(1, id); s.setString(2, status); s.executeUpdate();

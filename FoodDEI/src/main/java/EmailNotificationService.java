@@ -5,18 +5,45 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /** Stores each in-app notification and emails it when SMTP is configured. */
+/**
+ * Persists each notification through DatabaseNotificationService and optionally sends email when SMTP credentials are configured. Email is sent before the caller commits its transaction.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class EmailNotificationService implements NotificationService {
+    /**
+     * Optional SMTP sender used after storing an in-app notification.
+     */
     private final EmailService emailService;
+    /**
+     * Database writer used to retain each in-app notification.
+     */
     private final DatabaseNotificationService databaseNotifications = new DatabaseNotificationService();
 
+    /**
+     * Creates the EmailNotificationService instance with its default application configuration.
+     */
     public EmailNotificationService() {
         this(new EmailService());
     }
 
+    /**
+     * Creates the EmailNotificationService instance using the supplied collaborators and stored values.
+     *
+     * @param emailService email sender used when SMTP is configured
+     */
     public EmailNotificationService(EmailService emailService) {
         this.emailService = emailService;
     }
 
+    /**
+     * Stores or delivers an order notification using the supplied JDBC connection and the selected notification implementation.
+     *
+     * @param connection existing JDBC connection whose transaction remains owned by the caller
+     * @param orderId order database identifier
+     * @param message notification or validation message to display or store
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     */
     @Override
     public void send(Connection connection, int orderId, String message) throws SQLException {
         Integer recipientId = null;
@@ -28,6 +55,16 @@ public class EmailNotificationService implements NotificationService {
         send(connection, orderId, recipientId, "Customer", message);
     }
 
+    /**
+     * Stores or delivers an order notification using the supplied JDBC connection and the selected notification implementation.
+     *
+     * @param connection existing JDBC connection whose transaction remains owned by the caller
+     * @param orderId order database identifier
+     * @param recipientUserId database user identifier of the notification recipient
+     * @param recipientRole notification audience role
+     * @param message notification or validation message to display or store
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     */
     @Override
     public void send(Connection connection, int orderId, int recipientUserId, String recipientRole,
                      String message) throws SQLException {
@@ -58,6 +95,15 @@ public class EmailNotificationService implements NotificationService {
         }
     }
 
+    /**
+     * Updates the most recent notification status for this order and recipient.
+     *
+     * @param connection existing JDBC connection whose transaction remains owned by the caller
+     * @param orderId order database identifier
+     * @param recipientUserId database user identifier of the notification recipient
+     * @param status status value to record
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     */
     private void markLatestNotification(Connection connection, int orderId, int recipientUserId, String status) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "UPDATE notifications SET status = ? WHERE notification_id = "

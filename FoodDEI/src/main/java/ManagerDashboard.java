@@ -18,16 +18,42 @@ import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 
 
+/**
+ * Manages the signed in manager's restaurant catalog, menu availability and deletion requests, and opens delivery management and notification screens.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class ManagerDashboard extends JFrame {
+    /**
+     * Manager whose restaurant orders and catalog are managed.
+     */
     private final User manager;
+    /**
+     * Sign in screen restored when the user signs out.
+     */
     private final SignInterface signIn;
+    /**
+     * Selector containing the manager's restaurants.
+     */
     private final JComboBox<Restaurant> restaurants = new JComboBox<Restaurant>();
+    /**
+     * Read only menu table model.
+     */
     private final DefaultTableModel menuModel = new DefaultTableModel(
             new Object[] { "Item ID", "Item", "Price", "Available" }, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
+    /**
+     * Table displaying the selected restaurant's menu.
+     */
     private final JTable menuTable = new JTable(menuModel);
 
+    /**
+     * Creates the ManagerDashboard instance using the supplied collaborators and stored values. The constructor initializes the screen and may load its initial database records.
+     *
+     * @param manager signed in manager performing the operation
+     * @param signIn sign in screen to restore when navigating back
+     */
     public ManagerDashboard(User manager, SignInterface signIn) {
         this.manager = manager;
         this.signIn = signIn;
@@ -78,6 +104,9 @@ public class ManagerDashboard extends JFrame {
         }
     }
 
+    /**
+     * Asks a manager with an empty catalog whether to set up a first restaurant.
+     */
     private void promptForFirstRestaurant() {
         int answer = JOptionPane.showConfirmDialog(this,
                 "You have not set up a restaurant yet. Set one up now?",
@@ -85,6 +114,11 @@ public class ManagerDashboard extends JFrame {
         if (answer == JOptionPane.YES_OPTION) addRestaurant();
     }
 
+    /**
+     * Loads the screen's restaurant choices from PostgreSQL.
+     *
+     * @return true when the manager restaurant list loads successfully
+     */
     private boolean loadRestaurants() {
         restaurants.removeAllItems();
         String sql = "SELECT restaurant_id, name FROM restaurants WHERE manager_id = ? ORDER BY name";
@@ -108,6 +142,9 @@ public class ManagerDashboard extends JFrame {
         return true;
     }
 
+    /**
+     * Loads menu rows for the selected restaurant; the customer catalog includes only available items.
+     */
     private void loadMenu() {
         menuModel.setRowCount(0);
         Restaurant restaurant = (Restaurant) restaurants.getSelectedItem();
@@ -126,6 +163,9 @@ public class ManagerDashboard extends JFrame {
         }
     }
 
+    /**
+     * Collects restaurant details and inserts a restaurant owned by the current manager.
+     */
     private void addRestaurant() {
         JTextField name = new JTextField(20);
         JTextField address = new JTextField(20);
@@ -173,6 +213,9 @@ public class ManagerDashboard extends JFrame {
         }
     }
 
+    /**
+     * Collects a name, decimal price and availability flag and inserts an item for the selected restaurant.
+     */
     private void addMenuItem() {
         Restaurant restaurant = (Restaurant) restaurants.getSelectedItem();
         if (restaurant == null) {
@@ -215,6 +258,9 @@ public class ManagerDashboard extends JFrame {
         }
     }
 
+    /**
+     * Toggles availability for the selected restaurant menu item.
+     */
     private void toggleAvailability() {
         Restaurant restaurant = (Restaurant) restaurants.getSelectedItem();
         int row = menuTable.getSelectedRow();
@@ -237,6 +283,9 @@ public class ManagerDashboard extends JFrame {
         }
     }
 
+    /**
+     * Confirms and deletes the selected menu item when no order reference prevents deletion.
+     */
     private void removeMenuItem() {
         Restaurant restaurant = (Restaurant) restaurants.getSelectedItem();
         int row = menuTable.getSelectedRow();
@@ -268,6 +317,9 @@ public class ManagerDashboard extends JFrame {
         }
     }
 
+    /**
+     * Deletes a managed restaurant and its menu in a transaction only when it has no order history.
+     */
     private void removeRestaurant() {
         Restaurant restaurant = (Restaurant) restaurants.getSelectedItem();
         if (restaurant == null) {
@@ -320,19 +372,49 @@ public class ManagerDashboard extends JFrame {
         }
     }
 
+    /**
+     * Closes this screen and restores sign in.
+     */
     private void signOut() {
         dispose();
         signIn.setVisible(true);
     }
 
+    /**
+     * Displays a validation or database error in the screen's message dialog.
+     *
+     * @param message notification or validation message to display or store
+     */
     private void showError(String message) {
         JOptionPane.showMessageDialog(this, message, "Manager Dashboard", JOptionPane.ERROR_MESSAGE);
     }
 
+    /**
+     * Stores a restaurant identifier and display name for the manager restaurant selector.
+     *
+     * @since 0.0.1-SNAPSHOT
+     */
     private static final class Restaurant {
+        /**
+         * Stored id value used by Restaurant.
+         */
         private final int id;
+        /**
+         * Stored name value used by Restaurant.
+         */
         private final String name;
+        /**
+         * Creates the Restaurant instance using the supplied collaborators and stored values.
+         *
+         * @param id database identifier represented by this value object
+         * @param name display name to store
+         */
         private Restaurant(int id, String name) { this.id = id; this.name = name; }
+        /**
+         * Returns the display name used by Swing list and selector controls.
+         *
+         * @return the display name
+         */
         @Override public String toString() { return name; }
     }
 }

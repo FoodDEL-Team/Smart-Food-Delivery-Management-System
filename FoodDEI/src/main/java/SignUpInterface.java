@@ -1,11 +1,27 @@
 import javax.swing.JFrame;
+/**
+ * Lets a user select Customer, Driver or Manager registration and navigate back to sign in.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class SignUpInterface extends JFrame {
+    /**
+     * Sign in screen restored when the user signs out.
+     */
     private final SignInterface signIn;
 
+    /**
+     * Creates the SignUpInterface instance with its default application configuration. The constructor initializes the screen and may load its initial database records.
+     */
     public SignUpInterface() {
         this(new SignInterface());
     }
 
+    /**
+     * Creates the SignUpInterface instance using the supplied collaborators and stored values. The constructor initializes the screen and may load its initial database records.
+     *
+     * @param signIn sign in screen to restore when navigating back
+     */
     public SignUpInterface(SignInterface signIn) {
         this.signIn = java.util.Objects.requireNonNull(signIn);
         setTitle("Sign Up - Choose Account Type");
@@ -26,6 +42,11 @@ public class SignUpInterface extends JFrame {
         setLocationRelativeTo(signIn);
     }
 
+    /**
+     * Opens the registration form corresponding to the selected role.
+     *
+     * @param role application role or selected registration role
+     */
     private void openForm(String role) {
         AbstractSignUpInterface form;
         switch (role) {
@@ -37,6 +58,9 @@ public class SignUpInterface extends JFrame {
         form.setVisible(true);
     }
 
+    /**
+     * Closes registration selection and restores the sign in screen.
+     */
     public void returnToSignIn() {
         dispose();
         signIn.setVisible(true);

@@ -5,12 +5,23 @@ import java.sql.SQLException;
 import java.util.concurrent.ExecutionException;
 import javax.swing.JOptionPane;
 
+/**
+ * Authenticates users by case insensitive email and BCrypt password verification, then opens the role appropriate dashboard. Authentication runs in a SwingWorker.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class SignInterface extends javax.swing.JFrame {
 
+    /**
+     * Creates the SignInterface instance with its default application configuration. The constructor initializes the screen and may load its initial database records.
+     */
     public SignInterface() {
         initComponents();
     }
 
+    /**
+     * Creates and lays out the sign in Swing controls and action bindings.
+     */
     @SuppressWarnings("unchecked")
     private void initComponents() {
 
@@ -126,6 +137,11 @@ public class SignInterface extends javax.swing.JFrame {
         setLocationRelativeTo(null);
     }
 
+    /**
+     * Validates credentials, performs authentication in a background worker and opens the matching role screen.
+     *
+     * @param evt Swing action event
+     */
     private void signInButtonActionPerformed(
             java.awt.event.ActionEvent evt) {
 
@@ -193,6 +209,14 @@ public class SignInterface extends javax.swing.JFrame {
         }.execute();
     }
 
+    /**
+     * Looks up a user by case insensitive email and verifies the supplied password against its BCrypt hash.
+     *
+     * @param email account email value
+     * @param password plain password value or characters to validate or clear
+     * @return the authenticated user, or null for missing or invalid credentials
+     * @throws SQLException if a JDBC query, update or connection operation fails
+     */
     private User authenticate(String email, String password) throws SQLException {
         String sql = "SELECT user_id, name, role, password_hash FROM users WHERE LOWER(email) = LOWER(?)";
         try (Connection connection = DBConnection.connect();
@@ -220,6 +244,11 @@ public class SignInterface extends javax.swing.JFrame {
         }
     }
 
+    /**
+     * Displays a sign in failure and clears the password control.
+     *
+     * @param message notification or validation message to display or store
+     */
     private void showSignInError(String message) {
         JOptionPane.showMessageDialog(
                 this,
@@ -230,6 +259,11 @@ public class SignInterface extends javax.swing.JFrame {
         passwordField.setText("");
     }
 
+    /**
+     * Opens registration selection and hides the sign in screen.
+     *
+     * @param evt Swing action event
+     */
     private void signUpButtonActionPerformed(
             java.awt.event.ActionEvent evt) {
 
@@ -239,13 +273,37 @@ public class SignInterface extends javax.swing.JFrame {
         signUpInterface.setVisible(true);
     }
 
+    /**
+     * Swing email label control used by this screen.
+     */
     private javax.swing.JLabel emailLabel;
+    /**
+     * Swing password label control used by this screen.
+     */
     private javax.swing.JLabel passwordLabel;
+    /**
+     * Swing email field control used by this screen.
+     */
     private javax.swing.JTextField emailField;
+    /**
+     * Swing password field control used by this screen.
+     */
     private javax.swing.JPasswordField passwordField;
+    /**
+     * Swing sign up prompt label control used by this screen.
+     */
     private javax.swing.JLabel signUpPromptLabel;
+    /**
+     * Swing sign up button control used by this screen.
+     */
     private javax.swing.JButton signUpButton;
+    /**
+     * Swing sign in button control used by this screen.
+     */
     private javax.swing.JButton signInButton;
+    /**
+     * Swing title label control used by this screen.
+     */
     private javax.swing.JLabel titleLabel;
 }
 

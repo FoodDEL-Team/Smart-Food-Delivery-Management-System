@@ -6,13 +6,33 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 
+/**
+ * Displays the signed in customer's order summaries, supports cancellation of Pending orders, and shows stored recipient notifications.
+ *
+ * @since 0.0.1-SNAPSHOT
+ */
 public class CustomerOrdersInterface extends JFrame {
+    /**
+     * Customer whose orders or cart are managed.
+     */
     private final User customer;
+    /**
+     * Application service used by the screen.
+     */
     private final OrderService service;
+    /**
+     * Read only table model for the records displayed by this screen.
+     */
     private final DefaultTableModel model = new DefaultTableModel(
             new Object[] { "Order ID", "Restaurant", "Status", "Type", "Scheduled For", "Delivery Address", "Pricing", "Delivery Fee", "Discount", "Final Bill", "Payment" }, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
+    /**
+     * Creates the CustomerOrdersInterface instance using the supplied collaborators and stored values. The constructor initializes the screen and may load its initial database records.
+     *
+     * @param customer signed in customer performing the operation
+     * @param service application service used by the screen
+     */
     public CustomerOrdersInterface(User customer, OrderService service) {
         this.customer = customer; this.service = service;
         setTitle("My Orders");
@@ -46,6 +66,9 @@ public class CustomerOrdersInterface extends JFrame {
         });
         setSize(1050, 400); setLocationRelativeTo(null); reload();
     }
+    /**
+     * Reloads the screen's order or driver records from the service and database.
+     */
     private void reload() {
         try {
             java.util.List<OrderService.OrderSummary> orders = service.listOrders(customer);
@@ -56,9 +79,17 @@ public class CustomerOrdersInterface extends JFrame {
                         order.pricingStrategy, order.deliveryFee, order.discount, order.total, order.paymentStatus });
         } catch (SQLException ex) { showError(ex); }
     }
+    /**
+     * Displays a validation or database error in the screen's message dialog.
+     *
+     * @param ex failure whose message is shown
+     */
     private void showError(Exception ex) {
         JOptionPane.showMessageDialog(this, ex.getMessage(), "Orders", JOptionPane.ERROR_MESSAGE);
     }
+    /**
+     * Loads notifications for the signed in customer and displays them in a dialog.
+     */
     private void showNotifications() {
         DefaultTableModel messages = new DefaultTableModel(new Object[] { "Order", "Message", "Date" }, 0) {
             public boolean isCellEditable(int row, int column) { return false; }
