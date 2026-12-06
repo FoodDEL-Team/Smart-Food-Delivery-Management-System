@@ -237,7 +237,6 @@ public class SignInterface extends javax.swing.JFrame {
                             ? new User(results.getInt("user_id"), results.getString("name"),
                                     email, results.getString("role")) : null;
                 } catch (IllegalArgumentException invalidHash) {
-                    // Treat malformed/non-BCrypt hashes as invalid credentials.
                     return null;
                 }
             }

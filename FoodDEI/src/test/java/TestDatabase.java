@@ -3,7 +3,6 @@ import java.nio.file.*;
 import java.sql.*;
 import java.util.UUID;
 
-// Every test runs in its own schema using the consolidated project schema.
 public class TestDatabase implements AutoCloseable {
     private final String schema = "fooddei_test_" + UUID.randomUUID().toString().replace("-", "");
 

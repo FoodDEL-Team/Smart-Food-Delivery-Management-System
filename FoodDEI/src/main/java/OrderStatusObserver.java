@@ -1,7 +1,6 @@
 import java.sql.Connection;
 import java.sql.SQLException;
 
-/** Receives order changes for one notification audience. */
 /**
  * Resolves one audience's user identifier and receives an order notification inside the active transaction. A null recipient means that audience is skipped.
  *

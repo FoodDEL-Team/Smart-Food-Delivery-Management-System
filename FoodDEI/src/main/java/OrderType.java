@@ -1,6 +1,5 @@
 import java.math.BigDecimal;
 
-/** A named order type; concrete types let the order workflow treat types polymorphically. */
 /**
  * Defines the order name, additional delivery surcharge and requirement for a scheduled delivery timestamp.
  *

@@ -8,7 +8,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
 
-/** Shared in-app inbox for customer, restaurant manager, and driver observers. */
 /**
  * Provides a shared recipient scoped Swing view of stored order notifications for customers, managers and drivers.
  *

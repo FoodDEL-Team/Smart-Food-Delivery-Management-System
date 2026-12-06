@@ -2,7 +2,7 @@ import java.math.BigDecimal;
 import java.sql.*;
 
 /**
- * Coordinates manager delivery operations with row locking and transactions. It calculates the final bill, assigns an eligible driver, enforces lifecycle transitions and generates notifications.
+ * Coordinates manager and driver operations with row locking and transactions. It calculates the final bill, assigns eligible drivers, enforces lifecycle transitions and generates notifications.
  *
  * @since 0.0.1-SNAPSHOT
  */
@@ -11,10 +11,6 @@ public class DeliveryService {
      * JDBC connection provider injected into this service.
      */
     private final OrderService.ConnectionSource connections;
-    /**
-     * Notification implementation used to deliver order updates.
-     */
-    private final NotificationService notifications;
     /**
      * Observer subject used to notify order participants.
      */
@@ -35,7 +31,6 @@ public class DeliveryService {
      */
     public DeliveryService(OrderService.ConnectionSource connections, NotificationService notifications) {
         this.connections = connections;
-        this.notifications = notifications;
         this.statusSubject = new OrderStatusSubject(notifications);
     }
 
@@ -93,7 +88,7 @@ public class DeliveryService {
     }
 
     /**
-     * Locks the order and available candidate drivers, selects the best eligible driver, marks the driver Busy and notifies participants.
+     * Assigns an eligible driver account to a ready order or replaces an existing assignment to an unlinked profile.
      *
      * @param manager signed in manager performing the operation
      * @param orderId order database identifier
@@ -109,16 +104,22 @@ public class DeliveryService {
             c.setAutoCommit(false);
             try {
                 String status = lockOrder(c, manager, orderId);
-                if (!"Confirmed".equals(status) && !"Preparing".equals(status) && !"Ready".equals(status))
-                    throw new IllegalArgumentException("Confirm the order before assigning a driver.");
+                if (!"Ready".equals(status) && !"Out for Delivery".equals(status))
+                    throw new IllegalArgumentException("Mark the order Ready before assigning a driver.");
                 BigDecimal orderDistance;
                 int restaurantId;
-                try (PreparedStatement s = c.prepareStatement("SELECT driver_id, delivery_distance, restaurant_id FROM orders WHERE order_id=?")) {
+                Integer previousDriver;
+                try (PreparedStatement s = c.prepareStatement(
+                        "SELECT o.driver_id, o.delivery_distance, o.restaurant_id, d.user_id "
+                        + "FROM orders o LEFT JOIN drivers d ON d.driver_id=o.driver_id WHERE o.order_id=?")) {
                     s.setInt(1, orderId);
                     try (ResultSet r = s.executeQuery()) {
                         r.next();
-                        if (r.getObject("driver_id") != null)
+                        previousDriver = (Integer) r.getObject("driver_id");
+                        if (r.getObject("user_id") != null)
                             throw new IllegalArgumentException("This order already has a driver.");
+                        if ("Out for Delivery".equals(status) && previousDriver == null)
+                            throw new IllegalArgumentException("Mark the order Ready before assigning a driver.");
                         orderDistance = r.getBigDecimal("delivery_distance");
                         if (orderDistance == null)
                             throw new IllegalArgumentException("Set the delivery distance before assigning a driver.");
@@ -134,11 +135,11 @@ public class DeliveryService {
                 int selected = 0;
                 String name = "";
                 double best = Double.MAX_VALUE;
-                // Lock available drivers so two orders cannot reserve the same driver.
                 try (PreparedStatement s = c.prepareStatement(
-                        "SELECT driver_id, name, driver_type, distance_to_restaurant, average_speed, max_distance FROM drivers "
-                        + "WHERE status='Available' AND distance_to_restaurant IS NOT NULL "
-                        + "AND location_restaurant_id=? ORDER BY driver_id FOR UPDATE")) {
+                        "SELECT d.driver_id, d.name, d.driver_type, d.distance_to_restaurant, d.average_speed, d.max_distance "
+                        + "FROM drivers d JOIN users u ON u.user_id=d.user_id AND u.role='Driver' "
+                        + "WHERE d.status='Available' AND d.distance_to_restaurant IS NOT NULL "
+                        + "AND d.location_restaurant_id=? ORDER BY d.driver_id FOR UPDATE OF d")) {
                     s.setInt(1, restaurantId);
                     try (ResultSet r = s.executeQuery()) {
                         while (r.next()) {
@@ -157,12 +158,21 @@ public class DeliveryService {
                     }
                 }
                 if (selected == 0)
-                    throw new IllegalArgumentException("No available driver meets this order's distance, capacity, and range requirements.");
+                    throw new IllegalArgumentException("No available driver meets this order's delivery requirements.");
                 try (PreparedStatement s = c.prepareStatement("UPDATE drivers SET status='Busy' WHERE driver_id=?")) {
                     s.setInt(1, selected); s.executeUpdate();
                 }
                 try (PreparedStatement s = c.prepareStatement("UPDATE orders SET driver_id=? WHERE order_id=?")) {
                     s.setInt(1, selected); s.setInt(2, orderId); s.executeUpdate();
+                }
+                if (previousDriver != null) {
+                    try (PreparedStatement s = c.prepareStatement(
+                            "UPDATE drivers SET status='Available' WHERE driver_id=? AND status='Busy' "
+                            + "AND NOT EXISTS (SELECT 1 FROM orders WHERE driver_id=drivers.driver_id "
+                            + "AND status IN ('Confirmed','Preparing','Ready','Out for Delivery'))")) {
+                        s.setInt(1, previousDriver);
+                        s.executeUpdate();
+                    }
                 }
                 statusSubject.notifyStatus(c, orderId, "Driver " + name + " has been assigned to your order #" + orderId + ".");
                 c.commit();
@@ -175,7 +185,7 @@ public class DeliveryService {
     }
 
     /**
-     * Advances a managed order by exactly one permitted lifecycle stage, records history and notifications, and releases its driver on delivery.
+     * Advances an order in the manager's restaurant through the preparation stages.
      *
      * @param manager signed in manager performing the operation
      * @param orderId order database identifier
@@ -185,32 +195,70 @@ public class DeliveryService {
      */
     public void changeStatus(User manager, int orderId, String next) throws SQLException {
         requireManager(manager);
+        changeStatus(manager, orderId, next, false);
+    }
+
+    /**
+     * Advances a delivery assigned to the signed-in driver and releases the driver after handoff.
+     *
+     * @param driver signed-in driver
+     * @param orderId order database identifier
+     * @param next requested delivery status
+     * @throws SQLException if the status or its notifications cannot be saved
+     * @throws IllegalArgumentException if the driver or transition is ineligible
+     */
+    public void changeDriverStatus(User driver, int orderId, String next) throws SQLException {
+        if (driver == null || !"Driver".equals(driver.getRole())) {
+            throw new IllegalArgumentException("Sign in as a driver to update a delivery.");
+        }
+        changeStatus(driver, orderId, next, true);
+    }
+
+    /**
+     * Locks the actor's order and saves the status, history and notification together.
+     *
+     * @param actor signed-in manager or driver
+     * @param orderId order database identifier
+     * @param next requested status
+     * @param driverUpdate whether to check driver ownership and delivery stages
+     * @throws SQLException if the status or its notifications cannot be saved
+     */
+    private void changeStatus(User actor, int orderId, String next, boolean driverUpdate) throws SQLException {
+        String orderScope = driverUpdate
+                ? "JOIN drivers d ON d.driver_id=o.driver_id WHERE o.order_id=? AND d.user_id=?"
+                : "JOIN restaurants r ON r.restaurant_id=o.restaurant_id WHERE o.order_id=? AND r.manager_id=?";
         try (Connection c = connections.open()) {
             c.setAutoCommit(false);
             try {
-                String current = lockOrder(c, manager, orderId);
-                String expected = "";
-                if ("Pending".equals(current)) expected = "Confirmed";
-                if ("Confirmed".equals(current)) expected = "Preparing";
-                if ("Preparing".equals(current)) expected = "Ready";
-                if ("Ready".equals(current)) expected = "Out for Delivery";
-                if ("Out for Delivery".equals(current)) expected = "Delivered";
-                if (expected.isEmpty() || !expected.equals(next))
-                    throw new IllegalArgumentException("Follow the order stages: Pending, Confirmed, Preparing, Ready, Out for Delivery, Delivered.");
+                String current;
                 Integer driver;
-                try (PreparedStatement s = c.prepareStatement("SELECT driver_id FROM orders WHERE order_id=?")) {
+                try (PreparedStatement s = c.prepareStatement(
+                        "SELECT o.status, o.driver_id FROM orders o " + orderScope + " FOR UPDATE OF o")) {
                     s.setInt(1, orderId);
-                    try (ResultSet r = s.executeQuery()) { r.next(); driver = (Integer) r.getObject(1); }
+                    s.setInt(2, actor.getUserId());
+                    try (ResultSet r = s.executeQuery()) {
+                        if (!r.next()) {
+                            throw new IllegalArgumentException(driverUpdate
+                                    ? "Select a delivery assigned to your account."
+                                    : "Select an order from your restaurant.");
+                        }
+                        current = r.getString("status");
+                        driver = (Integer) r.getObject("driver_id");
+                    }
                 }
-                if ("Out for Delivery".equals(next) && driver == null)
-                    throw new IllegalArgumentException("Assign a driver before sending the order out.");
+                String expected = driverUpdate ? nextDeliveryStatus(current) : nextPreparationStatus(current);
+                if (expected == null || !expected.equals(next)) {
+                    throw new IllegalArgumentException(driverUpdate
+                            ? "Start a ready delivery before marking it delivered."
+                            : "Advance the order one step at a time through Confirmed, Preparing, and Ready.");
+                }
                 try (PreparedStatement s = c.prepareStatement("UPDATE orders SET status=? WHERE order_id=?")) {
                     s.setString(1, next); s.setInt(2, orderId); s.executeUpdate();
                 }
                 try (PreparedStatement s = c.prepareStatement("INSERT INTO order_status_history (order_id, status) VALUES (?, ?)")) {
                     s.setInt(1, orderId); s.setString(2, next); s.executeUpdate();
                 }
-                if ("Delivered".equals(next) && driver != null) {
+                if ("Delivered".equals(next)) {
                     try (PreparedStatement s = c.prepareStatement("UPDATE drivers SET status='Available' WHERE driver_id=?")) {
                         s.setInt(1, driver); s.executeUpdate();
                     }
@@ -222,6 +270,31 @@ public class DeliveryService {
                 throw ex;
             }
         }
+    }
+
+    /**
+     * Returns the next delivery status available to an assigned driver.
+     *
+     * @param current current order status
+     * @return the next delivery status, or null when no delivery action is available
+     */
+    static String nextDeliveryStatus(String current) {
+        if ("Ready".equals(current)) return "Out for Delivery";
+        if ("Out for Delivery".equals(current)) return "Delivered";
+        return null;
+    }
+
+    /**
+     * Returns the next order status available to a restaurant manager.
+     *
+     * @param current current order status
+     * @return the next preparation status, or null once preparation is complete
+     */
+    private static String nextPreparationStatus(String current) {
+        if ("Pending".equals(current)) return "Confirmed";
+        if ("Confirmed".equals(current)) return "Preparing";
+        if ("Preparing".equals(current)) return "Ready";
+        return null;
     }
 
     /**

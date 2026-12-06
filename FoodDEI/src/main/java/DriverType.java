@@ -1,6 +1,5 @@
 import java.math.BigDecimal;
 
-/** A driver vehicle type stored with each driver profile. */
 /**
  * Defines polymorphic vehicle distance, capacity and available range rules. Eligibility counts item quantities rather than weight or volume.
  *

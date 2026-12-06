@@ -1,28 +1,74 @@
 import jakarta.mail.*;
 import jakarta.mail.internet.*;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Properties;
+import java.util.logging.Logger;
 
 /**
- * Sends plain text messages through Gmail SMTP with STARTTLS on port 587. Credentials are read from FOODDEI_SMTP_USERNAME and FOODDEI_SMTP_PASSWORD.
+ * Sends plain text messages through Gmail SMTP with STARTTLS on port 587.
  *
  * @since 0.0.1-SNAPSHOT
  */
 public class EmailService {
 
     /**
-     * SMTP sender read from FOODDEI_SMTP_USERNAME.
+     * Logs desktop email configuration diagnostics.
      */
-    private final String username = System.getenv("FOODDEI_SMTP_USERNAME");
+    private static final Logger LOGGER = Logger.getLogger(EmailService.class.getName());
     /**
-     * SMTP credential read from FOODDEI_SMTP_PASSWORD.
+     * Credentials loaded when the desktop application starts.
      */
-    private final String password = System.getenv("FOODDEI_SMTP_PASSWORD");
+    private static volatile Properties localCredentials = new Properties();
+    /**
+     * Configured SMTP sender.
+     */
+    private final String username;
+    /**
+     * Configured SMTP app password.
+     */
+    private final String password;
 
     /**
      * Creates the EmailService instance with its default application configuration.
      */
     public EmailService() {
+        String environmentUser = System.getenv("FOODDEI_SMTP_USERNAME");
+        String environmentPassword = System.getenv("FOODDEI_SMTP_PASSWORD");
+        Properties settings = localCredentials;
+        if (hasValue(environmentUser) || hasValue(environmentPassword)) {
+            username = environmentUser;
+            password = environmentPassword;
+        } else {
+            username = settings.getProperty("FOODDEI_SMTP_USERNAME");
+            password = settings.getProperty("FOODDEI_SMTP_PASSWORD");
+        }
+    }
+
+    /**
+     * Loads local credentials when the desktop app is started from its module or repository root.
+     */
+    static void loadLocalCredentials() {
+        Path path = Paths.get(".smtp.properties");
+        if (!Files.isRegularFile(path)) {
+            path = Paths.get("FoodDEI", ".smtp.properties");
+        }
+        Properties settings = new Properties();
+        if (Files.isRegularFile(path)) {
+            try (InputStream input = Files.newInputStream(path)) {
+                settings.load(input);
+            } catch (IOException | IllegalArgumentException ex) {
+                LOGGER.warning("FoodDEI could not read its local SMTP settings.");
+            }
+        }
+        localCredentials = settings;
+        if (!new EmailService().isConfigured()) {
+            LOGGER.warning("FoodDEI email is disabled because SMTP credentials are incomplete.");
+        }
     }
 
     /**
@@ -31,8 +77,17 @@ public class EmailService {
      * @return true when both SMTP credentials are present
      */
     public boolean isConfigured() {
-        return username != null && !username.trim().isEmpty()
-                && password != null && !password.trim().isEmpty();
+        return hasValue(username) && hasValue(password);
+    }
+
+    /**
+     * Checks whether an SMTP setting is present and nonblank.
+     *
+     * @param value configured setting value
+     * @return true when the value contains non-whitespace characters
+     */
+    private static boolean hasValue(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 
     /**
@@ -48,25 +103,22 @@ public class EmailService {
             throw new MessagingException("SMTP credentials are not configured.");
         }
 
-        // SMTP configuration
         Properties props = new Properties();
 
         props.put("mail.smtp.auth", "true");
         props.put("mail.smtp.starttls.enable", "true");
-        props.put("mail.smtp.host", "smtp.gmail.com"); // e.g., Gmail SMTP
+        props.put("mail.smtp.host", "smtp.gmail.com");
         props.put("mail.smtp.port", "587");
         props.put("mail.smtp.connectiontimeout", "10000");
         props.put("mail.smtp.timeout", "10000");
         props.put("mail.smtp.writetimeout", "10000");
 
-        // Create a session with authentication
         Session session = Session.getInstance(props, new Authenticator() {
             protected PasswordAuthentication getPasswordAuthentication() {
                 return new PasswordAuthentication(username, password);
             }
         });
 
-        // Build and send the email message.
         Message message = new MimeMessage(session);
         message.setFrom(new InternetAddress(username));
         message.setRecipients(Message.RecipientType.TO, InternetAddress.parse(to, true));
@@ -75,10 +127,4 @@ public class EmailService {
         Transport.send(message);
     }
 
-    /* Generate and Use an App Password
-       1. Turn on 2-Step Verification for the sending Google account.
-       2. Open Google Account Security and create an App Password for this application.
-       Some university accounts disable app passwords or Gmail SMTP; ask university IT
-       for the approved SMTP settings if this account cannot use smtp.gmail.com.
-    */
 }

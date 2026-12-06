@@ -31,7 +31,6 @@ public class CustomerScreenTest extends SwingTestSupport {
             assertEquals(0, cart.getRowCount());
             menu.setRowSelectionInterval(0, 0);
             click(screen, "Add to Cart");
-            // The spinner editor is also a text field; checkout fields are last.
             List<JTextField> fields = components(screen, JTextField.class);
             fields.get(fields.size()-3).setText("Main Street 12");
             fields.get(fields.size()-2).setText("Hebron");

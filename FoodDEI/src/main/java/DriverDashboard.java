@@ -11,11 +11,11 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 
-/** Driver view of deliveries assigned to the signed-in driver. */
 /**
- * Displays orders assigned to the signed in driver's linked profile and provides access to that user's notifications.
+ * Displays assigned orders, lets the driver record pickup and handoff, and provides access to notifications.
  *
  * @since 0.0.1-SNAPSHOT
  */
@@ -35,6 +35,18 @@ public class DriverDashboard extends JFrame {
             new Object[] { "Order ID", "Restaurant", "Status", "Customer", "Delivery Address", "Distance (km)", "Total" }, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
+    /**
+     * Table of deliveries assigned to the current driver.
+     */
+    private final JTable deliveryTable = new JTable(model);
+    /**
+     * Service that validates and records driver status changes.
+     */
+    private final DeliveryService service;
+    /**
+     * Shows the next available action for the selected delivery.
+     */
+    private final JButton deliveryAction = new JButton();
 
     /**
      * Creates the DriverDashboard instance using the supplied collaborators and stored values. The constructor initializes the screen and may load its initial database records.
@@ -43,27 +55,43 @@ public class DriverDashboard extends JFrame {
      * @param signIn sign in screen to restore when navigating back
      */
     public DriverDashboard(User driver, SignInterface signIn) {
+        this(driver, signIn, new DeliveryService());
+    }
+
+    /**
+     * Loads the signed-in driver's deliveries and uses the supplied service for status changes.
+     *
+     * @param driver signed-in driver
+     * @param signIn sign-in screen restored on sign-out
+     * @param service service responsible for delivery status changes
+     */
+    DriverDashboard(User driver, SignInterface signIn, DeliveryService service) {
         if (driver == null || !"Driver".equals(driver.getRole())) {
             throw new IllegalArgumentException("Sign in with a driver account to open this page.");
         }
         this.driver = driver;
         this.signIn = signIn;
+        this.service = service;
         setTitle("Driver Dashboard");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLayout(new BorderLayout(8, 8));
 
         add(new JLabel("Deliveries assigned to you"), BorderLayout.NORTH);
-        add(new JScrollPane(new JTable(model)), BorderLayout.CENTER);
+        deliveryTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        add(new JScrollPane(deliveryTable), BorderLayout.CENTER);
 
         JButton refresh = new JButton("Refresh Deliveries");
         JButton notifications = new JButton("My Notifications");
         JButton signOut = new JButton("Sign Out");
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        actions.add(deliveryAction);
         actions.add(refresh);
         actions.add(notifications);
         actions.add(signOut);
         add(actions, BorderLayout.SOUTH);
         refresh.addActionListener(event -> loadDeliveries());
+        deliveryTable.getSelectionModel().addListSelectionListener(event -> updateDeliveryAction());
+        deliveryAction.addActionListener(event -> advanceDelivery());
         notifications.addActionListener(event -> NotificationInbox.show(this, driver));
         signOut.addActionListener(event -> signOut());
 
@@ -94,6 +122,49 @@ public class DriverDashboard extends JFrame {
             }
         } catch (SQLException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Driver Deliveries", JOptionPane.ERROR_MESSAGE);
+        }
+        updateDeliveryAction();
+    }
+
+    /**
+     * Shows the action available for the selected order's current status.
+     */
+    private void updateDeliveryAction() {
+        String next = selectedDeliveryStatus();
+        deliveryAction.setVisible(next != null);
+        if (next != null) {
+            deliveryAction.setText("Delivered".equals(next) ? "Mark Delivered" : "Start Delivery");
+        }
+    }
+
+    /**
+     * Reads the next status for the selected delivery.
+     *
+     * @return the next status, or null when the selection has no available action
+     */
+    private String selectedDeliveryStatus() {
+        int row = deliveryTable.getSelectedRow();
+        return row < 0 ? null : DeliveryService.nextDeliveryStatus((String) deliveryTable.getValueAt(row, 2));
+    }
+
+    /**
+     * Advances the selected delivery and refreshes its status.
+     */
+    private void advanceDelivery() {
+        String next = selectedDeliveryStatus();
+        if (next == null) return;
+        int orderId = (Integer) deliveryTable.getValueAt(deliveryTable.getSelectedRow(), 0);
+        try {
+            service.changeDriverStatus(driver, orderId, next);
+        } catch (SQLException | IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Driver Deliveries", JOptionPane.ERROR_MESSAGE);
+        }
+        loadDeliveries();
+        for (int row = 0; row < deliveryTable.getRowCount(); row++) {
+            if (Integer.valueOf(orderId).equals(deliveryTable.getValueAt(row, 0))) {
+                deliveryTable.setRowSelectionInterval(row, row);
+                break;
+            }
         }
     }
 

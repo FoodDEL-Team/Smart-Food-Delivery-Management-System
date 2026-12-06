@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Subject that notifies each audience interested in an order update. */
 /**
  * Maintains registered role observers, resolves order participants from the database, and delivers each update to observers with a nonnull recipient.
  *

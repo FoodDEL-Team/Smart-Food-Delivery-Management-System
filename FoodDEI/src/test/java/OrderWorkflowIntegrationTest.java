@@ -10,6 +10,7 @@ public class OrderWorkflowIntegrationTest {
     private static final User CUSTOMER = new User(1, "Customer", "customer@test", "Customer");
     private static final User MANAGER = new User(2, "Manager", "manager@test", "Manager");
     private static final User OTHER_MANAGER = new User(3, "Other", "other@test", "Manager");
+    private static final User DRIVER = new User(4, "Driver", "driver@test", "Driver");
 
     @Test
     void completeOrderWorkflow() throws Exception {
@@ -51,21 +52,33 @@ public class OrderWorkflowIntegrationTest {
                     check(type.equals(summary.orderType) && (summary.scheduledFor != null) == "Scheduled".equals(type),
                             "Order type and scheduled date persist");
                     BigDecimal finalBill = expected;
-                    reject(() -> payments.processCash(MANAGER, id, finalBill));
+                    reject(() -> payments.setCashPaid(MANAGER, id, true));
                     deliveries.changeStatus(MANAGER, id, "Confirmed");
-                    deliveries.assignDriver(MANAGER, id, "Nearest Driver");
-                    reject(() -> deliveries.setDistance(MANAGER, id, new BigDecimal("6")));
+                    reject(() -> deliveries.assignDriver(MANAGER, id, "Nearest Driver"));
                     deliveries.changeStatus(MANAGER, id, "Preparing");
                     deliveries.changeStatus(MANAGER, id, "Ready");
-                    deliveries.changeStatus(MANAGER, id, "Out for Delivery");
-                    deliveries.changeStatus(MANAGER, id, "Delivered");
+                    deliveries.assignDriver(MANAGER, id, "Nearest Driver");
+                    reject(() -> deliveries.setDistance(MANAGER, id, new BigDecimal("6")));
+                    reject(() -> deliveries.changeStatus(MANAGER, id, "Out for Delivery"));
+                    deliveries.changeDriverStatus(DRIVER, id, "Out for Delivery");
+                    reject(() -> deliveries.changeStatus(MANAGER, id, "Delivered"));
+                    deliveries.changeDriverStatus(DRIVER, id, "Delivered");
                     reject(() -> payments.processCash(OTHER_MANAGER, id, finalBill));
                     reject(() -> payments.processCash(MANAGER, id, finalBill.add(BigDecimal.ONE)));
                     payments.processCash(MANAGER, id, finalBill);
                     check("Paid".equals(orders.listOrders(CUSTOMER).get(0).paymentStatus), "Delivered order paid");
                     reject(() -> payments.processCash(MANAGER, id, finalBill));
-                    check(db.scalar("SELECT count(*) FROM notifications WHERE order_id=" + id) == 19,
-                            "Checkout, assignment and every stage notify the customer, restaurant, and driver");
+                    reject(() -> payments.setCashPaid(OTHER_MANAGER, id, false));
+                    payments.setCashPaid(MANAGER, id, false);
+                    check(db.scalar("SELECT count(*) FROM payments WHERE order_id=" + id
+                            + " AND status='Pending' AND paid_at IS NULL") == 1, "Unpaid clears the payment time");
+                    payments.setCashPaid(MANAGER, id, true);
+                    payments.setCashPaid(MANAGER, id, true);
+                    check(db.scalar("SELECT count(*) FROM payments WHERE order_id=" + id
+                            + " AND status='Paid' AND paid_at IS NOT NULL AND amount=" + finalBill.toPlainString()) == 1,
+                            "Paid records the final bill and a payment time");
+                    check(db.scalar("SELECT count(*) FROM notifications WHERE order_id=" + id) == 17,
+                            "Order updates notify the customer, restaurant and assigned driver");
                     check(db.scalar("SELECT count(*) FROM drivers WHERE status='Available'") == 1, "Driver released after delivery");
                 }
             }

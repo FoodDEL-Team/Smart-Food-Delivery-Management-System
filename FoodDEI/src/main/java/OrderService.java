@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.time.Clock;
 import java.util.*;
 
-/** Validates orders against current catalog data and persists each operation atomically. */
 /**
  * Validates customer order requests and atomically stores orders, item snapshots, pending cash payments, history and notifications. It also lists and conditionally cancels the customer's orders.
  *
@@ -358,7 +357,6 @@ public class OrderService {
         try (Connection c = connections.open()) {
             c.setAutoCommit(false);
             try {
-                // Conditional update serializes cancellation with any concurrent preparation update.
                 try (PreparedStatement s = c.prepareStatement(
                         "UPDATE orders SET status = 'Cancelled' WHERE order_id = ? AND user_id = ? AND status = 'Pending'")) {
                     s.setInt(1, orderId); s.setInt(2, customer.getUserId());

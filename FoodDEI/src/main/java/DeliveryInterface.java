@@ -41,6 +41,10 @@ public class DeliveryInterface extends JFrame {
      * Table displaying driver profile data.
      */
     private final JTable driverTable = new JTable(drivers);
+    /**
+     * Toggles the selected delivered order's cash payment.
+     */
+    private final JToggleButton cashPaid = new JToggleButton("Cash Unpaid");
 
     /**
      * Creates the DeliveryInterface instance using the supplied collaborators and stored values. The constructor initializes the screen and may load its initial database records.
@@ -70,28 +74,25 @@ public class DeliveryInterface extends JFrame {
         JPanel actions = new JPanel(new GridLayout(2, 4, 6, 6));
         JComboBox<String> strategy = new JComboBox<String>(new String[] { "Nearest Driver", "Fastest Driver" });
         JComboBox<String> status = new JComboBox<String>(new String[] {
-            "Confirmed", "Preparing", "Ready", "Out for Delivery", "Delivered" });
+            "Confirmed", "Preparing", "Ready" });
         JButton assign = new JButton("Assign Driver");
         JButton change = new JButton("Update Status");
         JButton distance = new JButton("Set Delivery Distance");
-        JButton payment = new JButton("Record Cash Payment");
-        actions.add(strategy); actions.add(assign); actions.add(status); actions.add(change); actions.add(distance); actions.add(payment);
+        actions.add(strategy); actions.add(assign); actions.add(status); actions.add(change); actions.add(distance); actions.add(cashPaid);
         orderPanel.add(actions, BorderLayout.SOUTH);
         tabs.addTab("Orders", orderPanel);
         JPanel driverPanel = new JPanel(new BorderLayout());
         driverPanel.add(new JScrollPane(driverTable), BorderLayout.CENTER);
         JPanel driverActions = new JPanel();
-        JButton add = new JButton("Add Driver");
         JButton edit = new JButton("Edit Selected Driver");
-        driverActions.add(add); driverActions.add(edit);
+        driverActions.add(edit);
         driverPanel.add(driverActions, BorderLayout.SOUTH);
         tabs.addTab("Drivers", driverPanel);
         add(tabs, BorderLayout.CENTER);
         JButton refresh = new JButton("Refresh");
         add(refresh, BorderLayout.SOUTH);
         refresh.addActionListener(e -> reload());
-        add.addActionListener(e -> driverForm(false));
-        edit.addActionListener(e -> driverForm(true));
+        edit.addActionListener(e -> editSelectedDriver());
         assign.addActionListener(e -> {
             try {
                 int id = service.assignDriver(manager, selectedOrder(), (String) strategy.getSelectedItem());
@@ -106,7 +107,9 @@ public class DeliveryInterface extends JFrame {
             } catch (SQLException | IllegalArgumentException ex) { error(ex); }
         });
         distance.addActionListener(e -> setDistance());
-        payment.addActionListener(e -> recordCashPayment());
+        cashPaid.setEnabled(false);
+        orderTable.getSelectionModel().addListSelectionListener(e -> syncCashToggle());
+        cashPaid.addActionListener(e -> setCashPayment());
         setSize(1100, 500);
         setLocationRelativeTo(null);
         reload();
@@ -151,12 +154,15 @@ public class DeliveryInterface extends JFrame {
                 s.setInt(1, manager.getUserId());
                 try (ResultSet r = s.executeQuery()) {
                     while (r.next()) orders.addRow(new Object[] {
-                        r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getTimestamp(6), r.getString(7), r.getBigDecimal(8), r.getBigDecimal(9), r.getString(10) });
+                        r.getInt(1), r.getString(2), r.getString(3), r.getString(4), r.getString(5), r.getTimestamp(6), r.getString(7), r.getBigDecimal(8), r.getBigDecimal(9),
+                        PaymentService.displayStatus(r.getString(10)) });
                 }
             }
             drivers.setRowCount(0);
             try (PreparedStatement s = c.prepareStatement(
-                    "SELECT driver_id, name, phone, driver_type, status, distance_to_restaurant, average_speed, max_distance, location_restaurant_id FROM drivers ORDER BY driver_id");
+                    "SELECT d.driver_id, d.name, d.phone, d.driver_type, d.status, d.distance_to_restaurant, "
+                    + "d.average_speed, d.max_distance, d.location_restaurant_id FROM drivers d "
+                    + "JOIN users u ON u.user_id=d.user_id AND u.role='Driver' ORDER BY d.driver_id");
                  ResultSet r = s.executeQuery()) {
                 while (r.next()) {
                     DriverType type = DriverType.named(r.getString(4));
@@ -169,17 +175,34 @@ public class DeliveryInterface extends JFrame {
     }
 
     /**
-     * Prompts for an exact decimal cash amount and delegates payment recording to PaymentService.
+     * Reflects the selected delivered order's payment state in the toggle.
      */
-    private void recordCashPayment() {
+    private void syncCashToggle() {
+        int row = orderTable.getSelectedRow();
+        String payment = row < 0 ? null : (String) orderTable.getValueAt(row, 9);
+        boolean paid = "Paid".equals(payment);
+        cashPaid.setSelected(paid);
+        cashPaid.setText(paid ? "Cash Paid" : "Cash Unpaid");
+        cashPaid.setEnabled(row >= 0 && "Delivered".equals(orderTable.getValueAt(row, 3))
+                && (paid || "Unpaid".equals(payment)));
+    }
+
+    /**
+     * Applies the requested payment state and refreshes the selected order.
+     */
+    private void setCashPayment() {
+        int id = selectedOrder();
         try {
-            int id = selectedOrder();
-            String input = JOptionPane.showInputDialog(this, "Cash received for order #" + id + ":");
-            if (input == null) return;
-            BigDecimal amount = new BigDecimal(input.trim()).setScale(2, java.math.RoundingMode.UNNECESSARY);
-            payments.processCash(manager, id, amount);
-            reload();
-        } catch (SQLException | IllegalArgumentException | ArithmeticException ex) { error(ex); }
+            payments.setCashPaid(manager, id, cashPaid.isSelected());
+        } catch (SQLException | IllegalArgumentException ex) { error(ex); }
+        reload();
+        for (int row = 0; row < orderTable.getRowCount(); row++) {
+            if (Integer.valueOf(id).equals(orderTable.getValueAt(row, 0))) {
+                orderTable.setRowSelectionInterval(row, row);
+                break;
+            }
+        }
+        syncCashToggle();
     }
 
     /**
@@ -197,20 +220,18 @@ public class DeliveryInterface extends JFrame {
     }
 
     /**
-     * Collects driver profile details and inserts or updates a nonbusy driver; this screen's SQL does not enforce driver ownership.
-     *
-     * @param editing true to edit the selected driver; false to create a new profile
+     * Edits the delivery details of the selected registered driver.
      */
-    private void driverForm(boolean editing) {
+    private void editSelectedDriver() {
         int row = driverTable.getSelectedRow();
-        if (editing && row < 0) { error(new IllegalArgumentException("Select a driver first.")); return; }
-        JTextField name = new JTextField(editing ? String.valueOf(drivers.getValueAt(row, 1)) : "");
-        JTextField phone = new JTextField(editing ? String.valueOf(drivers.getValueAt(row, 2)) : "");
+        if (row < 0) { error(new IllegalArgumentException("Select a driver first.")); return; }
+        JTextField name = new JTextField(value(row, 1));
+        JTextField phone = new JTextField(value(row, 2));
         JComboBox<DriverType> vehicle = new JComboBox<DriverType>(DriverType.options());
         JComboBox<String> state = new JComboBox<String>(new String[] { "Available", "Unavailable" });
-        JTextField distance = new JTextField(editing ? value(row, 5) : "");
-        JTextField speed = new JTextField(editing ? value(row, 6) : "");
-        JTextField maximum = new JTextField(editing ? value(row, 7) : "");
+        JTextField distance = new JTextField(value(row, 5));
+        JTextField speed = new JTextField(value(row, 6));
+        JTextField maximum = new JTextField(value(row, 7));
         JLabel maximumLabel = new JLabel();
         JLabel capacity = new JLabel();
         Runnable updateMaximumLabel = () -> {
@@ -229,19 +250,17 @@ public class DeliveryInterface extends JFrame {
                 while (r.next()) {
                     RestaurantChoice choice = new RestaurantChoice(r.getInt(1), r.getString(2));
                     restaurant.addItem(choice);
-                    if (editing && String.valueOf(choice.id).equals(value(row, 8))) restaurant.setSelectedItem(choice);
+                    if (String.valueOf(choice.id).equals(value(row, 8))) restaurant.setSelectedItem(choice);
                 }
             }
         } catch (SQLException ex) { error(ex); return; }
-        if (editing) {
-            for (int i = 0; i < vehicle.getItemCount(); i++) {
-                if (vehicle.getItemAt(i).getName().equals(drivers.getValueAt(row, 3))) {
-                    vehicle.setSelectedIndex(i);
-                    break;
-                }
+        for (int i = 0; i < vehicle.getItemCount(); i++) {
+            if (vehicle.getItemAt(i).getName().equals(drivers.getValueAt(row, 3))) {
+                vehicle.setSelectedIndex(i);
+                break;
             }
-            state.setSelectedItem(drivers.getValueAt(row, 4));
         }
+        state.setSelectedItem(drivers.getValueAt(row, 4));
         updateMaximumLabel.run();
         JPanel form = new JPanel(new GridLayout(0, 2, 6, 6));
         form.add(new JLabel("Name:")); form.add(name);
@@ -255,7 +274,9 @@ public class DeliveryInterface extends JFrame {
         form.add(new JLabel("Max order item units:")); form.add(capacity);
         if (JOptionPane.showConfirmDialog(this, form, "Driver Details", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         try {
-            if (name.getText().trim().isEmpty() || phone.getText().trim().isEmpty())
+            String driverName = name.getText().trim();
+            String driverPhone = phone.getText().trim();
+            if (driverName.isEmpty() || driverPhone.isEmpty())
                 throw new IllegalArgumentException("Enter a name and phone number.");
             BigDecimal km = number(distance.getText(), false);
             BigDecimal kmh = number(speed.getText(), true);
@@ -266,16 +287,18 @@ public class DeliveryInterface extends JFrame {
             if (selectedType == null) throw new IllegalArgumentException("Select a driver type.");
             if (selectedType.requiresAvailableRange() && max == null)
                 throw new IllegalArgumentException("Enter the electric vehicle's available battery range.");
-            String sql = editing
-                ? "UPDATE drivers SET name=?, phone=?, driver_type=?, status=?, distance_to_restaurant=?, average_speed=?, max_distance=?, location_restaurant_id=? WHERE driver_id=? AND status <> 'Busy'"
-                : "INSERT INTO drivers (name, phone, driver_type, status, distance_to_restaurant, average_speed, max_distance, location_restaurant_id) VALUES (?,?,?,?,?,?,?,?)";
+            String sql = "UPDATE drivers SET name=?, phone=?, driver_type=?, status=?, distance_to_restaurant=?, "
+                    + "average_speed=?, max_distance=?, location_restaurant_id=? WHERE driver_id=? AND status <> 'Busy' "
+                    + "AND user_id IN (SELECT user_id FROM users WHERE role='Driver')";
             try (Connection c = DBConnection.connect(); PreparedStatement s = c.prepareStatement(sql)) {
-                s.setString(1, name.getText().trim()); s.setString(2, phone.getText().trim());
+                s.setString(1, driverName); s.setString(2, driverPhone);
                 s.setString(3, selectedType.getName()); s.setString(4, (String) state.getSelectedItem());
                 s.setBigDecimal(5, km); s.setBigDecimal(6, kmh); s.setBigDecimal(7, max);
                 s.setInt(8, selected.id);
-                if (editing) s.setInt(9, ((Number) drivers.getValueAt(row, 0)).intValue());
-                if (s.executeUpdate() != 1) throw new IllegalArgumentException("A busy driver's details cannot be edited.");
+                s.setInt(9, ((Number) drivers.getValueAt(row, 0)).intValue());
+                if (s.executeUpdate() != 1) {
+                    throw new IllegalArgumentException("The driver is busy or the account is unavailable. Refresh the list.");
+                }
             }
             reload();
         } catch (SQLException | IllegalArgumentException ex) { error(ex); }

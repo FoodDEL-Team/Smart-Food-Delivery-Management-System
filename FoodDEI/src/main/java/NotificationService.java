@@ -17,7 +17,6 @@ public interface NotificationService {
      */
     void send(Connection connection, int orderId, String message) throws SQLException;
 
-    /** Send an order notification to a specific application's signed-in user. */
     /**
      * Stores or delivers an order notification using the supplied JDBC connection and the selected notification implementation.
      *

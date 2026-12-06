@@ -80,7 +80,6 @@ public abstract class AbstractSignUpInterface extends JFrame {
         addField("Confirm password:", confirmPasswordField);
     }
 
-    /** Called by each concrete screen after its own fields have been initialized. */
     /**
      * Adds role specific controls and navigation actions, then sizes and positions the shared registration form.
      */
@@ -139,7 +138,6 @@ public abstract class AbstractSignUpInterface extends JFrame {
     protected abstract void insertRoleProfile(Connection connection, int userId)
             throws SQLException;
 
-    /** Validate and snapshot role fields on the Swing event thread. */
     /**
      * Validates and captures role specific form values on the event dispatch thread before account persistence.
      */

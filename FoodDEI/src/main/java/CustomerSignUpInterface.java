@@ -25,7 +25,6 @@ public class CustomerSignUpInterface extends AbstractSignUpInterface {
      */
     @Override
     protected void addRoleFields(JPanel panel) {
-        // Customers need only the shared account information.
     }
 
     /**
@@ -37,6 +36,5 @@ public class CustomerSignUpInterface extends AbstractSignUpInterface {
      */
     @Override
     protected void insertRoleProfile(Connection connection, int userId) throws SQLException {
-        // Customer details are stored in the users table.
     }
 }

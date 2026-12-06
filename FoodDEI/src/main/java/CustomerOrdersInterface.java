@@ -76,7 +76,8 @@ public class CustomerOrdersInterface extends JFrame {
             for (OrderService.OrderSummary order : orders)
                 model.addRow(new Object[] { order.id, order.restaurant, order.status, order.orderType, order.scheduledFor,
                         order.address,
-                        order.pricingStrategy, order.deliveryFee, order.discount, order.total, order.paymentStatus });
+                        order.pricingStrategy, order.deliveryFee, order.discount, order.total,
+                        PaymentService.displayStatus(order.paymentStatus) });
         } catch (SQLException ex) { showError(ex); }
     }
     /**

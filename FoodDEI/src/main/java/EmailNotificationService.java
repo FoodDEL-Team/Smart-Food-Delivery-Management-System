@@ -3,14 +3,18 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.logging.Logger;
 
-/** Stores each in-app notification and emails it when SMTP is configured. */
 /**
  * Persists each notification through DatabaseNotificationService and optionally sends email when SMTP credentials are configured. Email is sent before the caller commits its transaction.
  *
  * @since 0.0.1-SNAPSHOT
  */
 public class EmailNotificationService implements NotificationService {
+    /**
+     * Logs delivery failures without exposing account credentials.
+     */
+    private static final Logger LOGGER = Logger.getLogger(EmailNotificationService.class.getName());
     /**
      * Optional SMTP sender used after storing an in-app notification.
      */
@@ -90,7 +94,7 @@ public class EmailNotificationService implements NotificationService {
             emailService.sendEmail(recipient, "Food Delivery Order Update", message);
             markLatestNotification(connection, orderId, recipientUserId, "Sent");
         } catch (MessagingException ex) {
-            // Keep the order operation and in-app notification available when SMTP is down.
+            LOGGER.warning("SMTP failed for order #" + orderId + " (" + ex.getClass().getSimpleName() + ").");
             markLatestNotification(connection, orderId, recipientUserId, "Failed");
         }
     }

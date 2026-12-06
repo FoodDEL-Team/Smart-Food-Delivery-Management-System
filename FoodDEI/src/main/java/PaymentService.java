@@ -5,7 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /**
- * Records cash for a manager's Delivered order when the positive received amount exactly matches the final bill and its cash payment is Pending. Successful recording sets Paid but does not populate paid_at.
+ * Updates cash payments for delivered orders owned by the signed-in manager.
  *
  * @since 0.0.1-SNAPSHOT
  */
@@ -35,10 +35,35 @@ public class PaymentService {
      * @throws IllegalArgumentException if role, ownership, input or workflow checks reject the operation
      */
     public void processCash(User manager, int orderId, BigDecimal received) throws SQLException {
-        if (manager == null || !"Manager".equals(manager.getRole()))
-            throw new IllegalArgumentException("Sign in as a manager to record cash payments.");
         if (received == null || received.signum() <= 0)
             throw new IllegalArgumentException("Enter a valid cash amount.");
+        updateCashPayment(manager, orderId, true, received);
+    }
+
+    /**
+     * Sets the selected cash payment to Paid or returns it to its unpaid state.
+     *
+     * @param manager manager who owns the delivered order
+     * @param orderId order database identifier
+     * @param paid whether cash has been received
+     * @throws SQLException if the payment cannot be updated
+     */
+    public void setCashPaid(User manager, int orderId, boolean paid) throws SQLException {
+        updateCashPayment(manager, orderId, paid, null);
+    }
+
+    /**
+     * Locks the delivered order, verifies ownership and saves the requested payment state.
+     *
+     * @param manager manager who owns the order
+     * @param orderId order database identifier
+     * @param paid whether the payment should be recorded as paid
+     * @param received exact cash amount for amount-based recording, or null for a toggle
+     * @throws SQLException if the payment cannot be updated
+     */
+    private void updateCashPayment(User manager, int orderId, boolean paid, BigDecimal received) throws SQLException {
+        if (manager == null || !"Manager".equals(manager.getRole()))
+            throw new IllegalArgumentException("Sign in as a manager to update cash payments.");
         try (Connection c = connections.open()) {
             c.setAutoCommit(false);
             try {
@@ -52,17 +77,34 @@ public class PaymentService {
                         total = r.getBigDecimal(1);
                     }
                 }
-                if (received.compareTo(total) != 0)
+                if (received != null && received.compareTo(total) != 0)
                     throw new IllegalArgumentException("Cash received must match the final bill of " + total.toPlainString() + ".");
                 try (PreparedStatement s = c.prepareStatement(
-                        "UPDATE payments SET amount=?, status='Paid' WHERE order_id=? AND method='Cash' AND status='Pending'")) {
-                    s.setBigDecimal(1, received); s.setInt(2, orderId);
-                    if (s.executeUpdate() != 1) throw new IllegalArgumentException("This cash payment is already recorded or unavailable.");
+                        "UPDATE payments SET amount=?, status=?, "
+                        + "paid_at=CASE WHEN ? THEN COALESCE(paid_at, CURRENT_TIMESTAMP) ELSE NULL END "
+                        + "WHERE order_id=? AND method='Cash' AND (status='Pending' OR (? AND status='Paid'))")) {
+                    s.setBigDecimal(1, total);
+                    s.setString(2, paid ? "Paid" : "Pending");
+                    s.setBoolean(3, paid);
+                    s.setInt(4, orderId);
+                    s.setBoolean(5, received == null);
+                    if (s.executeUpdate() != 1)
+                        throw new IllegalArgumentException("This cash payment is already recorded or unavailable.");
                 }
                 c.commit();
             } catch (SQLException | RuntimeException ex) {
                 c.rollback(); throw ex;
             }
         }
+    }
+
+    /**
+     * Displays the stored Pending status as Unpaid.
+     *
+     * @param status stored payment status
+     * @return payment status shown in the order table
+     */
+    static String displayStatus(String status) {
+        return "Pending".equals(status) ? "Unpaid" : status;
     }
 }

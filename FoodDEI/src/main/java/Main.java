@@ -12,6 +12,7 @@ public class Main {
 	 * @param args command line arguments, currently unused
 	 */
 	public static void main(String[] args) {
+		 EmailService.loadLocalCredentials();
 		 java.awt.EventQueue.invokeLater(() -> {
 	            SignInterface signInterface = new SignInterface();
 	            signInterface.setVisible(true);

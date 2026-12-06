@@ -1,1 +1,4 @@
 /target/
+/FoodDEI-Email.launch
+/.smtp.properties
+/.database.properties

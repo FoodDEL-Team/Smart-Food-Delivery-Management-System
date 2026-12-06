@@ -1,6 +1,5 @@
 import java.math.BigDecimal;
 
-/** Chooses how eligible drivers are ranked for an order. */
 /**
  * Defines how eligible available drivers are ranked. Lower scores are preferred; eligibility is checked by DeliveryService before ranking.
  *

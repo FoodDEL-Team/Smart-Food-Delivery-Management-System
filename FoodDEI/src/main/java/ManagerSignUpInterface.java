@@ -25,7 +25,6 @@ public class ManagerSignUpInterface extends AbstractSignUpInterface {
      */
     @Override
     protected void addRoleFields(JPanel panel) {
-        // Managers need only the shared account information.
     }
 
     /**
@@ -37,6 +36,5 @@ public class ManagerSignUpInterface extends AbstractSignUpInterface {
      */
     @Override
     protected void insertRoleProfile(Connection connection, int userId) throws SQLException {
-        // Manager details are stored in the users table.
     }
 }

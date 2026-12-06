@@ -1,6 +1,5 @@
 import java.sql.*;
 
-// Notifications are shown inside the application.
 /**
  * Stores recipient notifications using the caller's JDBC connection and transaction. This service does not send email or commit the connection.
  *
