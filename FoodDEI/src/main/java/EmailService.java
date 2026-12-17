@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
 /**
@@ -21,9 +22,10 @@ public class EmailService {
      */
     private static final Logger LOGGER = Logger.getLogger(EmailService.class.getName());
     /**
-     * Credentials loaded when the desktop application starts.
+     * Publishes the locally configured username and password together.
      */
-    private static volatile Properties localCredentials = new Properties();
+    private static final AtomicReference<Credentials> LOCAL_CREDENTIALS =
+            new AtomicReference<>(new Credentials(null, null));
     /**
      * Configured SMTP sender.
      */
@@ -39,13 +41,13 @@ public class EmailService {
     public EmailService() {
         String environmentUser = System.getenv("FOODDEI_SMTP_USERNAME");
         String environmentPassword = System.getenv("FOODDEI_SMTP_PASSWORD");
-        Properties settings = localCredentials;
         if (hasValue(environmentUser) || hasValue(environmentPassword)) {
             username = environmentUser;
             password = environmentPassword;
         } else {
-            username = settings.getProperty("FOODDEI_SMTP_USERNAME");
-            password = settings.getProperty("FOODDEI_SMTP_PASSWORD");
+            Credentials credentials = LOCAL_CREDENTIALS.get();
+            username = credentials.username;
+            password = credentials.password;
         }
     }
 
@@ -65,7 +67,9 @@ public class EmailService {
                 LOGGER.warning("FoodDEI could not read its local SMTP settings.");
             }
         }
-        localCredentials = settings;
+        LOCAL_CREDENTIALS.set(new Credentials(
+                settings.getProperty("FOODDEI_SMTP_USERNAME"),
+                settings.getProperty("FOODDEI_SMTP_PASSWORD")));
         if (!new EmailService().isConfigured()) {
             LOGGER.warning("FoodDEI email is disabled because SMTP credentials are incomplete.");
         }
@@ -135,4 +139,13 @@ public class EmailService {
         Transport.send(message);
     }
 
+    private static final class Credentials {
+        private final String username;
+        private final String password;
+
+        private Credentials(String username, String password) {
+            this.username = username;
+            this.password = password;
+        }
+    }
 }
