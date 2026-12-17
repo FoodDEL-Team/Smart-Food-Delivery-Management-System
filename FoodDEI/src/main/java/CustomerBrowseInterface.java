@@ -32,6 +32,8 @@ import javax.swing.table.DefaultTableModel;
  * @since 0.0.1-SNAPSHOT
  */
 public class CustomerBrowseInterface extends JFrame {
+    private static final String SCHEDULED_ORDER_TYPE = "Scheduled";
+
     /**
      * Sign in screen restored when the user signs out.
      */
@@ -39,7 +41,7 @@ public class CustomerBrowseInterface extends JFrame {
     /**
      * Customer whose orders or cart are managed.
      */
-    private final User customer;
+    private final transient User customer;
     /**
      * Order service or order table model used by this screen.
      */
@@ -126,7 +128,7 @@ public class CustomerBrowseInterface extends JFrame {
         javax.swing.JComboBox<String> pricing = new javax.swing.JComboBox<String>(new String[] {
             "Normal Pricing", "Peak-Hour Pricing", "Express Delivery Pricing", "Promotional Pricing" });
         javax.swing.JComboBox<String> orderType = new javax.swing.JComboBox<String>(new String[] {
-            "Standard", "Express", "Scheduled" });
+            "Standard", "Express", SCHEDULED_ORDER_TYPE });
         JLabel scheduledForLabel = new JLabel("Scheduled delivery (yyyy-MM-dd HH:mm):");
         JTextField scheduledFor = new JTextField();
         scheduledFor.setToolTipText("Enter a future local date and time, for example 2027-05-18 19:30");
@@ -144,7 +146,7 @@ public class CustomerBrowseInterface extends JFrame {
         checkout.add(new JLabel("Final prices are checked at checkout.")); checkout.add(placeOrder);
         shopping.add(checkout, BorderLayout.SOUTH);
         orderType.addActionListener(event -> {
-            boolean scheduled = "Scheduled".equals(orderType.getSelectedItem());
+            boolean scheduled = SCHEDULED_ORDER_TYPE.equals(orderType.getSelectedItem());
             scheduledForLabel.setVisible(scheduled);
             scheduledFor.setVisible(scheduled);
             checkout.revalidate();
@@ -165,57 +167,64 @@ public class CustomerBrowseInterface extends JFrame {
             dispose();
             signIn.setVisible(true);
         });
-        addItem.addActionListener(event -> {
-            int row = menuTable.getSelectedRow();
-            Restaurant restaurant = restaurantList.getSelectedValue();
-            if (row < 0 || restaurant == null) { showError("Select a menu item first."); return; }
-            if (cartRestaurantId != null) {
-                if (cartRestaurantId != restaurant.id) {
-                    showError("Remove the items in your cart before ordering from another restaurant.");
-                    return;
-                }
-            }
-            try {
-                String entered = ((JSpinner.DefaultEditor) quantity.getEditor()).getTextField().getText().trim();
-                if (!entered.matches("[0-9]+")) throw new IllegalArgumentException();
-                quantity.commitEdit();
-                int count = ((Number) quantity.getValue()).intValue();
-                int id = ((Number) menuModel.getValueAt(row, 0)).intValue();
-                int combined = Math.addExact(cart.containsKey(id) ? cart.get(id) : 0, count);
-                if (count <= 0) throw new IllegalArgumentException();
-                cart.put(id, combined);
-                cartNames.put(id, (String) menuModel.getValueAt(row, 1));
-                cartPrices.put(id, (BigDecimal) menuModel.getValueAt(row, 2));
-                cartRestaurantId = restaurant.id;
-                refreshCart();
-            } catch (java.text.ParseException | IllegalArgumentException | ArithmeticException ex) {
-                showError("Enter a valid positive whole quantity within the supported range.");
-            }
-        });
-        removeItem.addActionListener(event -> {
-            int row = cartTable.getSelectedRow();
-            if (row < 0) { showError("Select an item in your cart."); return; }
-            int id = ((Number) cartModel.getValueAt(row, 0)).intValue();
-            cart.remove(id); cartNames.remove(id); cartPrices.remove(id);
-            if (cart.isEmpty()) cartRestaurantId = null;
-            refreshCart();
-        });
-        placeOrder.addActionListener(event -> {
-            try {
-                int id = orders.placeOrder(customer, cartRestaurantId == null ? 0 : cartRestaurantId,
-                        cart, address.getText(), zone.getText(), (String) pricing.getSelectedItem(),
-                        (String) orderType.getSelectedItem(),
-                        "Scheduled".equals(orderType.getSelectedItem()) ? parseScheduledFor(scheduledFor.getText()) : null);
-                cart.clear(); cartNames.clear(); cartPrices.clear(); cartRestaurantId = null;
-                refreshCart();
-                JOptionPane.showMessageDialog(this, "Order #" + id + " placed successfully. Status: Pending. "
-                        + "The delivery fee and final bill will be updated when the restaurant enters the delivery distance.");
-            } catch (IllegalArgumentException | SQLException ex) { showError(ex.getMessage()); }
-        });
+        addItem.addActionListener(event -> addItemToCart(menuTable, quantity));
+        removeItem.addActionListener(event -> removeItemFromCart(cartTable));
+        placeOrder.addActionListener(event -> submitOrder(address, zone, pricing, orderType, scheduledFor));
         myOrders.addActionListener(event -> new CustomerOrdersInterface(customer, orders).setVisible(true));
         setSize(950, 700);
         setLocationRelativeTo(null);
         loadRestaurants();
+    }
+
+    private void addItemToCart(JTable menuTable, JSpinner quantity) {
+        int row = menuTable.getSelectedRow();
+        Restaurant restaurant = restaurantList.getSelectedValue();
+        if (row < 0 || restaurant == null) { showError("Select a menu item first."); return; }
+        if (cartRestaurantId != null) {
+            if (cartRestaurantId != restaurant.id) {
+                showError("Remove the items in your cart before ordering from another restaurant.");
+                return;
+            }
+        }
+        try {
+            String entered = ((JSpinner.DefaultEditor) quantity.getEditor()).getTextField().getText().trim();
+            if (!entered.matches("[0-9]+")) throw new IllegalArgumentException();
+            quantity.commitEdit();
+            int count = ((Number) quantity.getValue()).intValue();
+            int id = ((Number) menuModel.getValueAt(row, 0)).intValue();
+            int combined = Math.addExact(cart.containsKey(id) ? cart.get(id) : 0, count);
+            if (count <= 0) throw new IllegalArgumentException();
+            cart.put(id, combined);
+            cartNames.put(id, (String) menuModel.getValueAt(row, 1));
+            cartPrices.put(id, (BigDecimal) menuModel.getValueAt(row, 2));
+            cartRestaurantId = restaurant.id;
+            refreshCart();
+        } catch (java.text.ParseException | IllegalArgumentException | ArithmeticException ex) {
+            showError("Enter a valid positive whole quantity within the supported range.");
+        }
+    }
+
+    private void removeItemFromCart(JTable cartTable) {
+        int row = cartTable.getSelectedRow();
+        if (row < 0) { showError("Select an item in your cart."); return; }
+        int id = ((Number) cartModel.getValueAt(row, 0)).intValue();
+        cart.remove(id); cartNames.remove(id); cartPrices.remove(id);
+        if (cart.isEmpty()) cartRestaurantId = null;
+        refreshCart();
+    }
+
+    private void submitOrder(JTextField address, JTextField zone, javax.swing.JComboBox<String> pricing,
+                             javax.swing.JComboBox<String> orderType, JTextField scheduledFor) {
+        try {
+            int id = orders.placeOrder(customer, cartRestaurantId == null ? 0 : cartRestaurantId,
+                    cart, address.getText(), zone.getText(), (String) pricing.getSelectedItem(),
+                    (String) orderType.getSelectedItem(),
+                    SCHEDULED_ORDER_TYPE.equals(orderType.getSelectedItem()) ? parseScheduledFor(scheduledFor.getText()) : null);
+            cart.clear(); cartNames.clear(); cartPrices.clear(); cartRestaurantId = null;
+            refreshCart();
+            JOptionPane.showMessageDialog(this, "Order #" + id + " placed successfully. Status: Pending. "
+                    + "The delivery fee and final bill will be updated when the restaurant enters the delivery distance.");
+        } catch (IllegalArgumentException | SQLException ex) { showError(ex.getMessage()); }
     }
 
     /**
