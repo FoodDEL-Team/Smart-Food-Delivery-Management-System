@@ -224,16 +224,18 @@ public class DeliveryService {
      * @throws SQLException if the status or its notifications cannot be saved
      */
     private void changeStatus(User actor, int orderId, String next, boolean driverUpdate) throws SQLException {
-        String orderScope = driverUpdate
-                ? "JOIN drivers d ON d.driver_id=o.driver_id WHERE o.order_id=? AND d.user_id=?"
-                : "JOIN restaurants r ON r.restaurant_id=o.restaurant_id WHERE o.order_id=? AND r.manager_id=?";
         try (Connection c = connections.open()) {
             c.setAutoCommit(false);
             try {
                 String current;
                 Integer driver;
-                try (PreparedStatement s = c.prepareStatement(
-                        "SELECT o.status, o.driver_id FROM orders o " + orderScope + " FOR UPDATE OF o")) {
+                try (PreparedStatement s = driverUpdate
+                        ? c.prepareStatement("SELECT o.status, o.driver_id FROM orders o "
+                                + "JOIN drivers d ON d.driver_id=o.driver_id "
+                                + "WHERE o.order_id=? AND d.user_id=? FOR UPDATE OF o")
+                        : c.prepareStatement("SELECT o.status, o.driver_id FROM orders o "
+                                + "JOIN restaurants r ON r.restaurant_id=o.restaurant_id "
+                                + "WHERE o.order_id=? AND r.manager_id=? FOR UPDATE OF o")) {
                     s.setInt(1, orderId);
                     s.setInt(2, actor.getUserId());
                     try (ResultSet r = s.executeQuery()) {
