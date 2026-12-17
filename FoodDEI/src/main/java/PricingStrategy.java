@@ -80,10 +80,12 @@ public interface PricingStrategy {
      * @return the strategy adjusted delivery fee before any order type surcharge
      */
     static BigDecimal deliveryCharge(String name, BigDecimal distanceKm) {
-        BigDecimal fee = deliveryFee(distanceKm);
-        if ("Peak-Hour Pricing".equals(name)) return fee.multiply(new BigDecimal("1.20")).setScale(2, RoundingMode.HALF_UP);
-        if ("Express Delivery Pricing".equals(name)) return fee.add(new BigDecimal("5.00"));
-        return fee;
+        BigDecimal DeliveryFee = deliveryFee(distanceKm);
+        // BigDecimal peakFee = DeliveryFee.multiply(new BigDecimal("1.20"));
+        // return peakFee;
+        if ("Peak-Hour Pricing".equals(name)) return DeliveryFee.multiply(new BigDecimal("1.20")).setScale(2, RoundingMode.HALF_UP);
+        if ("Express Delivery Pricing".equals(name)) return DeliveryFee.add(new BigDecimal("5.00"));
+        return DeliveryFee;
     }
 
     /**

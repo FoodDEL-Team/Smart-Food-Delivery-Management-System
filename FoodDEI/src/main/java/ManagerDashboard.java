@@ -268,14 +268,14 @@ public class ManagerDashboard extends JFrame {
             showError("Select a menu item first.");
             return;
         }
-        int itemId = ((Number) menuModel.getValueAt(row, 0)).intValue();
+        int SelectedItem = ((Number) menuModel.getValueAt(row, 0)).intValue();
         boolean currentlyAvailable = "Available".equals(menuModel.getValueAt(row, 3));
         String sql = "UPDATE menu_items SET is_available = ? WHERE restaurant_id = ? AND item_id = ?";
         try (Connection connection = DBConnection.connect();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setBoolean(1, !currentlyAvailable);
             statement.setInt(2, restaurant.id);
-            statement.setInt(3, itemId);
+            statement.setInt(3, SelectedItem);
             statement.executeUpdate();
             loadMenu();
         } catch (SQLException ex) {

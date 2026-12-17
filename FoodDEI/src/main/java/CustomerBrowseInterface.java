@@ -169,8 +169,11 @@ public class CustomerBrowseInterface extends JFrame {
             int row = menuTable.getSelectedRow();
             Restaurant restaurant = restaurantList.getSelectedValue();
             if (row < 0 || restaurant == null) { showError("Select a menu item first."); return; }
-            if (cartRestaurantId != null && cartRestaurantId != restaurant.id) {
-                showError("Remove the items in your cart before ordering from another restaurant."); return;
+            if (cartRestaurantId != null) {
+                if (cartRestaurantId != restaurant.id) {
+                    showError("Remove the items in your cart before ordering from another restaurant.");
+                    return;
+                }
             }
             try {
                 String entered = ((JSpinner.DefaultEditor) quantity.getEditor()).getTextField().getText().trim();

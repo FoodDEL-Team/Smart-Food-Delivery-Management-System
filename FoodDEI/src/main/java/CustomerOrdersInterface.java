@@ -45,15 +45,19 @@ public class CustomerOrdersInterface extends JFrame {
         JButton cancel = new JButton("Cancel Pending Order");
         cancel.setEnabled(false);
         table.getSelectionModel().addListSelectionListener(event -> {
-            int row = table.getSelectedRow();
-            cancel.setEnabled(row >= 0 && "Pending".equals(model.getValueAt(row, 2)));
+            int SelectedRow = table.getSelectedRow();
+            cancel.setEnabled(SelectedRow >= 0 && "Pending".equals(model.getValueAt(SelectedRow, 2)));
         });
         JPanel actions = new JPanel(); actions.add(refresh); actions.add(cancel);
         JButton notifications = new JButton("My Notifications");
         actions.add(notifications);
-        notifications.addActionListener(event -> showNotifications());
+        notifications.addActionListener(event -> {
+            showNotifications();
+        });
         add(actions, BorderLayout.SOUTH);
-        refresh.addActionListener(event -> reload());
+        refresh.addActionListener(event -> {
+            reload();
+        });
         cancel.addActionListener(event -> {
             int row = table.getSelectedRow();
             if (row < 0) return;

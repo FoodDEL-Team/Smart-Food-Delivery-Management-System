@@ -45,12 +45,12 @@ public class SignInterface extends javax.swing.JFrame {
 
         signUpButton.setText("Sign Up");
         signUpButton.addActionListener(
-                this::signUpButtonActionPerformed
+                event -> signUpButtonActionPerformed(event)
         );
 
         signInButton.setText("Sign In");
         signInButton.addActionListener(
-                this::signInButtonActionPerformed
+                event -> signInButtonActionPerformed(event)
         );
 
         javax.swing.GroupLayout layout =

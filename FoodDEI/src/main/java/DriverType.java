@@ -45,12 +45,20 @@ public abstract class DriverType {
         if (deliveryDistanceKm == null || deliveryDistanceKm.signum() < 0 || orderUnits <= 0
                 || orderUnits > maximumOrderUnits()) return false;
         BigDecimal typeLimit = maximumDeliveryDistanceKm();
-        if (typeLimit != null && deliveryDistanceKm.compareTo(typeLimit) > 0) return false;
+        if (typeLimit != null) {
+            if (deliveryDistanceKm.compareTo(typeLimit) > 0) {
+                return false;
+            }
+        }
         if (requiresAvailableRange()) {
             return availableRangeKm != null && distanceToRestaurantKm != null
                     && distanceToRestaurantKm.add(deliveryDistanceKm).compareTo(availableRangeKm) <= 0;
         }
-        return availableRangeKm == null || deliveryDistanceKm.compareTo(availableRangeKm) <= 0;
+        if (availableRangeKm == null || deliveryDistanceKm.compareTo(availableRangeKm) <= 0) {
+            return true;
+        } else {
+            return false;
+        }
     }
 
     /**
@@ -99,7 +107,7 @@ final class BicycleDriver extends DriverType {
     /**
      * Type specific maximum delivery distance in kilometres; null means no fixed type cap.
      */
-    private static final BigDecimal MAX_DELIVERY_DISTANCE_KM = new BigDecimal("10.00");
+    private static final BigDecimal maxDeliveryDistanceKm = new BigDecimal("10.00");
     /**
      * Returns the persisted name identifying this policy or type.
      *
@@ -111,7 +119,7 @@ final class BicycleDriver extends DriverType {
      *
      * @return the maximum delivery distance in kilometres, or null for no fixed type limit
      */
-    public BigDecimal maximumDeliveryDistanceKm() { return MAX_DELIVERY_DISTANCE_KM; }
+    public BigDecimal maximumDeliveryDistanceKm() { return maxDeliveryDistanceKm; }
     /**
      * Returns the maximum sum of item quantities permitted for this vehicle type.
      *
@@ -135,7 +143,7 @@ final class MotorcycleDriver extends DriverType {
     /**
      * Type specific maximum delivery distance in kilometres; null means no fixed type cap.
      */
-    private static final BigDecimal MAX_DELIVERY_DISTANCE_KM = new BigDecimal("30.00");
+    private static final BigDecimal maxDeliveryDistanceKm = new BigDecimal("30.00");
     /**
      * Returns the persisted name identifying this policy or type.
      *
@@ -147,7 +155,7 @@ final class MotorcycleDriver extends DriverType {
      *
      * @return the maximum delivery distance in kilometres, or null for no fixed type limit
      */
-    public BigDecimal maximumDeliveryDistanceKm() { return MAX_DELIVERY_DISTANCE_KM; }
+    public BigDecimal maximumDeliveryDistanceKm() { return maxDeliveryDistanceKm; }
     /**
      * Returns the maximum sum of item quantities permitted for this vehicle type.
      *

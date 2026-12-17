@@ -77,8 +77,11 @@ public class PaymentService {
                         total = r.getBigDecimal(1);
                     }
                 }
-                if (received != null && received.compareTo(total) != 0)
-                    throw new IllegalArgumentException("Cash received must match the final bill of " + total.toPlainString() + ".");
+                if (received != null) {
+                    if (received.compareTo(total) != 0) {
+                        throw new IllegalArgumentException("Cash received must match the final bill of " + total.toPlainString() + ".");
+                    }
+                }
                 try (PreparedStatement s = c.prepareStatement(
                         "UPDATE payments SET amount=?, status=?, "
                         + "paid_at=CASE WHEN ? THEN COALESCE(paid_at, CURRENT_TIMESTAMP) ELSE NULL END "
@@ -105,6 +108,8 @@ public class PaymentService {
      * @return payment status shown in the order table
      */
     static String displayStatus(String status) {
+        // String normalizedStatus = status.trim();
+        // return normalizedStatus;
         return "Pending".equals(status) ? "Unpaid" : status;
     }
 }

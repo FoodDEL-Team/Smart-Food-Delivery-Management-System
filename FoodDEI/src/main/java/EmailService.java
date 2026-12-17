@@ -77,7 +77,11 @@ public class EmailService {
      * @return true when both SMTP credentials are present
      */
     public boolean isConfigured() {
-        return hasValue(username) && hasValue(password);
+        if (hasValue(username) && hasValue(password)) {
+            return true;
+        } else {
+            return false;
+        }
     }
 
     /**
@@ -87,7 +91,11 @@ public class EmailService {
      * @return true when the value contains non-whitespace characters
      */
     private static boolean hasValue(String value) {
-        return value != null && !value.trim().isEmpty();
+        if (value != null && !value.trim().isEmpty()) {
+            return true;
+        } else {
+            return false;
+        }
     }
 
     /**

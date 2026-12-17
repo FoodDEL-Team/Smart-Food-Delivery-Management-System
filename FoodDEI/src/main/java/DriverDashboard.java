@@ -89,7 +89,9 @@ public class DriverDashboard extends JFrame {
         actions.add(notifications);
         actions.add(signOut);
         add(actions, BorderLayout.SOUTH);
-        refresh.addActionListener(event -> loadDeliveries());
+        refresh.addActionListener(event -> {
+            loadDeliveries();
+        });
         deliveryTable.getSelectionModel().addListSelectionListener(event -> updateDeliveryAction());
         deliveryAction.addActionListener(event -> advanceDelivery());
         notifications.addActionListener(event -> NotificationInbox.show(this, driver));
@@ -130,10 +132,10 @@ public class DriverDashboard extends JFrame {
      * Shows the action available for the selected order's current status.
      */
     private void updateDeliveryAction() {
-        String next = selectedDeliveryStatus();
-        deliveryAction.setVisible(next != null);
-        if (next != null) {
-            deliveryAction.setText("Delivered".equals(next) ? "Mark Delivered" : "Start Delivery");
+        String NextStatus = selectedDeliveryStatus();
+        deliveryAction.setVisible(NextStatus != null);
+        if (NextStatus != null) {
+            deliveryAction.setText("Delivered".equals(NextStatus) ? "Mark Delivered" : "Start Delivery");
         }
     }
 

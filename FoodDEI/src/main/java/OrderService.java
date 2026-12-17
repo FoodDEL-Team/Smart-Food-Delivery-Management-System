@@ -259,8 +259,11 @@ public class OrderService {
         requireCustomer(customer);
         PricingStrategy pricing = PricingStrategy.named(pricingName);
         if (orderType == null) throw new IllegalArgumentException("Select an order type.");
-        if (orderType.requiresScheduledTime() && (scheduledFor == null || !scheduledFor.isAfter(LocalDateTime.now(clock))))
-            throw new IllegalArgumentException("Scheduled orders require a future delivery time.");
+        if (orderType.requiresScheduledTime()) {
+            if (scheduledFor == null || !scheduledFor.isAfter(LocalDateTime.now(clock))) {
+                throw new IllegalArgumentException("Scheduled orders require a future delivery time.");
+            }
+        }
         if (!orderType.requiresScheduledTime() && scheduledFor != null)
             throw new IllegalArgumentException("Only scheduled orders can have a scheduled delivery time.");
         if (quantities == null || quantities.isEmpty())
