@@ -8,6 +8,7 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
+import java.util.regex.Pattern;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -22,6 +23,13 @@ import javax.swing.JTextField;
  * @since 0.0.1-SNAPSHOT
  */
 public abstract class AbstractSignUpInterface extends JFrame {
+    private static final Pattern EMAIL_LOCAL_PART =
+            Pattern.compile("[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EMAIL_DOMAIN_LABEL =
+            Pattern.compile("[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EMAIL_TOP_LEVEL_DOMAIN =
+            Pattern.compile("[A-Z]{2,63}", Pattern.CASE_INSENSITIVE);
+
     /**
      * Registration role selector restored on back navigation.
      */
@@ -161,7 +169,7 @@ public abstract class AbstractSignUpInterface extends JFrame {
         String email = emailField.getText().trim().toLowerCase(Locale.ROOT);
         char[] password = passwordField.getPassword();
         char[] confirmation = confirmPasswordField.getPassword();
-        if (name.isEmpty() || email.length() > 254 || password.length == 0
+        if (name.isEmpty() || password.length == 0
                 || confirmation.length == 0 || !isValidEmailFormat(email)) {
             showError("Enter a name, a valid email, and a password in both password fields.");
             clearPasswords(password, confirmation);
@@ -264,15 +272,32 @@ public abstract class AbstractSignUpInterface extends JFrame {
     }
 
     /**
-     * Checks the form's email format and rejects consecutive or leading dots.
+     * Checks the email length, local part and each domain label.
      *
      * @param email account email value
      * @return true when the form's email checks pass
      */
-    private boolean isValidEmailFormat(String email) {
-        return email.matches("(?i)[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@"
-                + "(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\\.)+[A-Z]{2,63}")
-                && !email.contains("..") && !email.startsWith(".") && !email.endsWith(".");
+    private static boolean isValidEmailFormat(String email) {
+        if (email.length() > 254 || email.startsWith(".") || email.contains("..")) {
+            return false;
+        }
+
+        int separator = email.indexOf('@');
+        if (separator <= 0 || !EMAIL_LOCAL_PART.matcher(email.substring(0, separator)).matches()) {
+            return false;
+        }
+
+        String[] labels = email.substring(separator + 1).split("\\.", -1);
+        int lastLabel = labels.length - 1;
+        if (lastLabel == 0 || !EMAIL_TOP_LEVEL_DOMAIN.matcher(labels[lastLabel]).matches()) {
+            return false;
+        }
+        for (int i = 0; i < lastLabel; i++) {
+            if (!EMAIL_DOMAIN_LABEL.matcher(labels[i]).matches()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
