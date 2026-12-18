@@ -136,7 +136,7 @@ public class CustomerBrowseInterface extends JFrame {
         JTextField address = new JTextField();
         JTextField zone = new JTextField();
         javax.swing.JComboBox<String> pricing = new javax.swing.JComboBox<String>(new String[] {
-            "Normal Pricing", "Peak-Hour Pricing", "Express Delivery Pricing", "Promotional Pricing" });
+            PricingStrategy.NORMAL, PricingStrategy.PEAK_HOUR, PricingStrategy.EXPRESS_DELIVERY, PricingStrategy.PROMOTIONAL });
         javax.swing.JComboBox<String> orderType = new javax.swing.JComboBox<String>(new String[] {
             "Standard", "Express", SCHEDULED_ORDER_TYPE });
         JLabel scheduledForLabel = new JLabel("Scheduled delivery (yyyy-MM-dd HH:mm):");

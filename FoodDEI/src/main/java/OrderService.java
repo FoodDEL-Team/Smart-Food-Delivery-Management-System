@@ -136,7 +136,7 @@ public class OrderService {
      */
     public int placeOrder(User customer, int restaurantId, Map<Integer, Integer> quantities,
                           String address, String deliveryZone) throws SQLException {
-        return placeOrder(customer, restaurantId, quantities, address, deliveryZone, "Normal Pricing", OrderType.standard());
+        return placeOrder(customer, restaurantId, quantities, address, deliveryZone, PricingStrategy.NORMAL, OrderType.standard());
     }
 
     /**
