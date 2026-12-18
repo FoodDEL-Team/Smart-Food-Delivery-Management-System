@@ -128,6 +128,78 @@ public class DeliveryScreenTest extends SwingTestSupport {
         });
     }
 
+    @Test
+    void driverEditRequiresCompleteDetailsAndRejectsABusyDriver() throws Exception {
+        registerDriverForScreen();
+        onEdt(() -> {
+            DeliveryInterface screen = new DeliveryInterface(manager);
+            JTable drivers = (JTable) field(screen, "driverTable");
+            drivers.setRowSelectionInterval(0, 0);
+            click(screen, "Edit Selected Driver");
+            assertTrue(messages.isEmpty());
+
+            forms.add(p -> fill(p, "New Name", "", "1", "40", ""));
+            click(screen, "Edit Selected Driver");
+            messageContains("name and phone");
+
+            forms.add(p -> fill(p, "New Name", "123", "1", "0", ""));
+            click(screen, "Edit Selected Driver");
+            messageContains("speed above zero");
+
+            messages.clear();
+            forms.add(p -> fill(p, "New Name", "123", "1000000", "40", ""));
+            click(screen, "Edit Selected Driver");
+            messageContains("valid distances");
+
+            forms.add(p -> {
+                fill(p, "New Name", "123", "1", "40", "");
+                components(p, JComboBox.class).get(2).setSelectedIndex(-1);
+            });
+            click(screen, "Edit Selected Driver");
+            messageContains("Add a restaurant first");
+
+            forms.add(p -> {
+                fill(p, "New Name", "123", "1", "40", "");
+                components(p, JComboBox.class).get(0).setSelectedIndex(-1);
+            });
+            click(screen, "Edit Selected Driver");
+            messageContains("Select a driver type");
+
+            db.execute("UPDATE drivers SET status='Busy' WHERE user_id=3");
+            forms.add(p -> fill(p, "New Name", "123", "1", "40", ""));
+            click(screen, "Edit Selected Driver");
+            messageContains("driver is busy");
+            assertEquals(1, db.scalar("SELECT count(*) FROM drivers WHERE name='Driver' AND status='Busy'"));
+        });
+    }
+
+    @Test
+    void electricDriverEditKeepsReferenceRestaurantAndStoresRange() throws Exception {
+        registerDriverForScreen();
+        db.execute("UPDATE drivers SET location_restaurant_id=2 WHERE user_id=3");
+        onEdt(() -> {
+            DeliveryInterface screen = new DeliveryInterface(manager);
+            JTable drivers = (JTable) field(screen, "driverTable");
+            drivers.setRowSelectionInterval(0, 0);
+            forms.add(p -> {
+                List<JComboBox> choices = components(p, JComboBox.class);
+                assertEquals("B Restaurant", choices.get(2).getSelectedItem().toString());
+                choices.get(0).setSelectedItem(findVehicle(choices.get(0), "ElectricVehicle"));
+                fill(p, "Driver", "123456", "1", "40", "12");
+            });
+            click(screen, "Edit Selected Driver");
+            assertEquals(1, db.scalar("SELECT count(*) FROM drivers WHERE user_id=3"
+                    + " AND driver_type='ElectricVehicle' AND location_restaurant_id=2 AND max_distance=12"));
+        });
+    }
+
+    private static Object findVehicle(JComboBox<?> choices, String name) {
+        for (int i = 0; i < choices.getItemCount(); i++) {
+            if (name.equals(choices.getItemAt(i).toString())) return choices.getItemAt(i);
+        }
+        throw new AssertionError("Missing vehicle: " + name);
+    }
+
     private void registerDriverForScreen() throws Exception {
         db.execute("INSERT INTO users (user_id,name,email,password_hash,role) "
                 + "VALUES (3,'Driver','driver@test','unused','Driver')");

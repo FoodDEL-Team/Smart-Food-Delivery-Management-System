@@ -17,6 +17,10 @@ public class OrderServiceIntegrationTest {
         try {
             fixture.setup();
             service = new OrderService(fixture::open);
+            reject(() -> service.placeOrder(CUSTOMER, 999, items(1, 2), "Main Street 12", "Hebron"));
+            fixture.execute("UPDATE menu_items SET price=99999999.99 WHERE item_id=1");
+            reject(() -> place(items(1, 2), "Main Street 12", "Hebron"));
+            fixture.execute("UPDATE menu_items SET price=10.10 WHERE item_id=1");
             reject(() -> place(Collections.emptyMap(), "Main Street 12", "Hebron"));
             reject(() -> place(items(1, 0), "Main Street 12", "Hebron"));
             reject(() -> place(items(1, -1), "Main Street 12", "Hebron"));

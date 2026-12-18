@@ -80,4 +80,41 @@ public class ManagerScreenTest extends SwingTestSupport {
             messageContains("restaurant ownership");
         });
     }
+
+    @Test
+    void invalidOrCancelledCatalogEditsDoNotChangeTheDatabase() throws Exception {
+        onEdt(() -> {
+            ManagerDashboard screen = new ManagerDashboard(manager, new SignInterface());
+            forms.add(p -> fill(p, "Restaurant", "", "Hebron", "0"));
+            forms.add(p -> fill(p, "Restaurant", "Main Street", "", "0"));
+            forms.add(p -> fill(p, "Restaurant", "Main Street", "Hebron", "-1"));
+            click(screen, "Add Restaurant");
+            messageContains("non-negative minimum order");
+            assertEquals(3, messages.stream().filter(m -> m.contains("non-negative minimum order")).count());
+            assertEquals(2, db.scalar("SELECT count(*) FROM restaurants"));
+
+            forms.add(p -> fill(p, "Snack", "-1"));
+            click(screen, "Add Menu Item");
+            messageContains("non-negative price");
+            assertEquals(2, db.scalar("SELECT count(*) FROM menu_items"));
+
+            confirmation = JOptionPane.NO_OPTION;
+            click(screen, "Remove Restaurant");
+            assertEquals(2, db.scalar("SELECT count(*) FROM restaurants"));
+        });
+    }
+
+    @Test
+    void menuRemovalReportsDatabaseErrorsWithoutClaimingItemWasOrdered() throws Exception {
+        onEdt(() -> {
+            ManagerDashboard screen = new ManagerDashboard(manager, new SignInterface());
+            JTable table = (JTable) field(screen, "menuTable");
+            table.setRowSelectionInterval(0, 0);
+            db.execute("ALTER TABLE menu_items RENAME TO hidden_menu_items");
+            click(screen, "Remove Menu Item");
+            messageContains("Could not remove the menu item");
+            assertFalse(messages.stream().anyMatch(m -> m.contains("part of an existing order")));
+            assertEquals(2, db.scalar("SELECT count(*) FROM hidden_menu_items"));
+        });
+    }
 }
