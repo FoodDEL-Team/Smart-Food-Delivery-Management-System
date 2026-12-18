@@ -62,4 +62,11 @@ public class ValidationTest {
         assertThrows(IllegalArgumentException.class, () -> delivery.setDistance(manager, 1, new BigDecimal("1000000")));
         assertThrows(IllegalArgumentException.class, () -> delivery.setDistance(customer, 1, BigDecimal.ONE));
     }
+
+    @Test
+    void fastestDriverStrategyRejectsZeroAndNegativeSpeeds() {
+        DriverAssignmentStrategy strategy = DriverAssignmentStrategy.named("Fastest Driver");
+        assertEquals(Double.POSITIVE_INFINITY, strategy.score(BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO));
+        assertEquals(Double.POSITIVE_INFINITY, strategy.score(BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ONE.negate()));
+    }
 }
