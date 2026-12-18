@@ -45,7 +45,17 @@ public class CustomerBrowseInterface extends JFrame {
     /**
      * Order service or order table model used by this screen.
      */
-    private final OrderService orders = new OrderService();
+    private transient OrderService orders;
+
+    /**
+     * Recreates the order service when needed after deserialization.
+     *
+     * @return the service used by this screen
+     */
+    private OrderService orderService() {
+        if (orders == null) orders = new OrderService();
+        return orders;
+    }
     /**
      * Menu item identifiers mapped to accumulated cart quantities.
      */
@@ -126,7 +136,7 @@ public class CustomerBrowseInterface extends JFrame {
         JTextField address = new JTextField();
         JTextField zone = new JTextField();
         javax.swing.JComboBox<String> pricing = new javax.swing.JComboBox<String>(new String[] {
-            "Normal Pricing", "Peak-Hour Pricing", "Express Delivery Pricing", "Promotional Pricing" });
+            PricingStrategy.NORMAL, PricingStrategy.PEAK_HOUR, PricingStrategy.EXPRESS_DELIVERY, PricingStrategy.PROMOTIONAL });
         javax.swing.JComboBox<String> orderType = new javax.swing.JComboBox<String>(new String[] {
             "Standard", "Express", SCHEDULED_ORDER_TYPE });
         JLabel scheduledForLabel = new JLabel("Scheduled delivery (yyyy-MM-dd HH:mm):");
@@ -170,7 +180,7 @@ public class CustomerBrowseInterface extends JFrame {
         addItem.addActionListener(event -> addItemToCart(menuTable, quantity));
         removeItem.addActionListener(event -> removeItemFromCart(cartTable));
         placeOrder.addActionListener(event -> submitOrder(address, zone, pricing, orderType, scheduledFor));
-        myOrders.addActionListener(event -> new CustomerOrdersInterface(customer, orders).setVisible(true));
+        myOrders.addActionListener(event -> new CustomerOrdersInterface(customer, orderService()).setVisible(true));
         setSize(950, 700);
         setLocationRelativeTo(null);
         loadRestaurants();
@@ -216,7 +226,7 @@ public class CustomerBrowseInterface extends JFrame {
     private void submitOrder(JTextField address, JTextField zone, javax.swing.JComboBox<String> pricing,
                              javax.swing.JComboBox<String> orderType, JTextField scheduledFor) {
         try {
-            int id = orders.placeOrder(customer, cartRestaurantId == null ? 0 : cartRestaurantId,
+            int id = orderService().placeOrder(customer, cartRestaurantId == null ? 0 : cartRestaurantId,
                     cart, address.getText(), zone.getText(), (String) pricing.getSelectedItem(),
                     (String) orderType.getSelectedItem(),
                     SCHEDULED_ORDER_TYPE.equals(orderType.getSelectedItem()) ? parseScheduledFor(scheduledFor.getText()) : null);

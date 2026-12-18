@@ -14,6 +14,11 @@ import java.math.RoundingMode;
  * @since 0.0.1-SNAPSHOT
  */
 public interface PricingStrategy {
+    String NORMAL = "Normal Pricing";
+    String PEAK_HOUR = "Peak-Hour Pricing";
+    String EXPRESS_DELIVERY = "Express Delivery Pricing";
+    String PROMOTIONAL = "Promotional Pricing";
+
     /**
      * Returns the persisted name identifying this policy or type.
      *
@@ -52,10 +57,10 @@ public interface PricingStrategy {
      */
     static PricingStrategy named(String name) {
         switch (name == null ? "" : name) {
-            case "Normal Pricing": return new NormalPricing();
-            case "Peak-Hour Pricing": return new PeakHourPricing();
-            case "Express Delivery Pricing": return new ExpressDeliveryPricing();
-            case "Promotional Pricing": return new PromotionalPricing();
+            case NORMAL: return new NormalPricing();
+            case PEAK_HOUR: return new PeakHourPricing();
+            case EXPRESS_DELIVERY: return new ExpressDeliveryPricing();
+            case PROMOTIONAL: return new PromotionalPricing();
             default: throw new IllegalArgumentException("Select a pricing strategy.");
         }
     }
@@ -83,8 +88,8 @@ public interface PricingStrategy {
         BigDecimal DeliveryFee = deliveryFee(distanceKm);
         // BigDecimal peakFee = DeliveryFee.multiply(new BigDecimal("1.20"));
         // return peakFee;
-        if ("Peak-Hour Pricing".equals(name)) return DeliveryFee.multiply(new BigDecimal("1.20")).setScale(2, RoundingMode.HALF_UP);
-        if ("Express Delivery Pricing".equals(name)) return DeliveryFee.add(new BigDecimal("5.00"));
+        if (PEAK_HOUR.equals(name)) return DeliveryFee.multiply(new BigDecimal("1.20")).setScale(2, RoundingMode.HALF_UP);
+        if (EXPRESS_DELIVERY.equals(name)) return DeliveryFee.add(new BigDecimal("5.00"));
         return DeliveryFee;
     }
 
@@ -97,7 +102,7 @@ public interface PricingStrategy {
      * @return the rounded promotional reduction or zero
      */
     static BigDecimal discount(String name, BigDecimal subtotal, BigDecimal deliveryCharge) {
-        if (!"Promotional Pricing".equals(name)) return BigDecimal.ZERO.setScale(2);
+        if (!PROMOTIONAL.equals(name)) return BigDecimal.ZERO.setScale(2);
         return subtotal.add(deliveryCharge).multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.HALF_UP);
     }
 
@@ -132,7 +137,7 @@ final class NormalPricing implements PricingStrategy {
      *
      * @return the stored name
      */
-    public String getName() { return "Normal Pricing"; }
+    public String getName() { return NORMAL; }
     /**
      * Calculates the final food and delivery bill using this pricing policy and rounds monetary results to two decimal places.
      *
@@ -156,7 +161,7 @@ final class PeakHourPricing implements PricingStrategy {
      *
      * @return the stored name
      */
-    public String getName() { return "Peak-Hour Pricing"; }
+    public String getName() { return PEAK_HOUR; }
     /**
      * Calculates the final food and delivery bill using this pricing policy and rounds monetary results to two decimal places.
      *
@@ -180,7 +185,7 @@ final class ExpressDeliveryPricing implements PricingStrategy {
      *
      * @return the stored name
      */
-    public String getName() { return "Express Delivery Pricing"; }
+    public String getName() { return EXPRESS_DELIVERY; }
     /**
      * Calculates the final food and delivery bill using this pricing policy and rounds monetary results to two decimal places.
      *
@@ -204,7 +209,7 @@ final class PromotionalPricing implements PricingStrategy {
      *
      * @return the stored name
      */
-    public String getName() { return "Promotional Pricing"; }
+    public String getName() { return PROMOTIONAL; }
     /**
      * Calculates the final food and delivery bill using this pricing policy and rounds monetary results to two decimal places.
      *
