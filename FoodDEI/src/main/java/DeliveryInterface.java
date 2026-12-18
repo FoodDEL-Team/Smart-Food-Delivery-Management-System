@@ -234,32 +234,12 @@ public class DeliveryInterface extends JFrame {
         JTextField maximum = new JTextField(value(row, 7));
         JLabel maximumLabel = new JLabel();
         JLabel capacity = new JLabel();
-        Runnable updateMaximumLabel = () -> {
-            DriverType selected = (DriverType) vehicle.getSelectedItem();
-            maximumLabel.setText(selected != null && selected.requiresAvailableRange()
-                    ? "Available battery range (km):"
-                    : "Max delivery distance (km, blank = no extra limit):");
-            capacity.setText(selected == null ? "" : String.valueOf(selected.maximumOrderUnits()));
-        };
+        Runnable updateMaximumLabel = () -> updateMaximumLabel(vehicle, maximumLabel, capacity);
         vehicle.addActionListener(e -> updateMaximumLabel.run());
-        JComboBox<RestaurantChoice> restaurant = new JComboBox<RestaurantChoice>();
-        try (Connection c = DBConnection.connect(); PreparedStatement s = c.prepareStatement(
-                "SELECT restaurant_id, name FROM restaurants WHERE manager_id=? ORDER BY name")) {
-            s.setInt(1, manager.getUserId());
-            try (ResultSet r = s.executeQuery()) {
-                while (r.next()) {
-                    RestaurantChoice choice = new RestaurantChoice(r.getInt(1), r.getString(2));
-                    restaurant.addItem(choice);
-                    if (String.valueOf(choice.id).equals(value(row, 8))) restaurant.setSelectedItem(choice);
-                }
-            }
-        } catch (SQLException ex) { error(ex); return; }
-        for (int i = 0; i < vehicle.getItemCount(); i++) {
-            if (vehicle.getItemAt(i).getName().equals(drivers.getValueAt(row, 3))) {
-                vehicle.setSelectedIndex(i);
-                break;
-            }
-        }
+        JComboBox<RestaurantChoice> restaurant;
+        try { restaurant = restaurantChoices(row); }
+        catch (SQLException ex) { error(ex); return; }
+        selectVehicle(row, vehicle);
         state.setSelectedItem(drivers.getValueAt(row, 4));
         updateMaximumLabel.run();
         JPanel form = new JPanel(new GridLayout(0, 2, 6, 6));
@@ -302,6 +282,39 @@ public class DeliveryInterface extends JFrame {
             }
             reload();
         } catch (SQLException | IllegalArgumentException ex) { error(ex); }
+    }
+
+    private void updateMaximumLabel(JComboBox<DriverType> vehicle, JLabel maximumLabel, JLabel capacity) {
+        DriverType selected = (DriverType) vehicle.getSelectedItem();
+        maximumLabel.setText(selected != null && selected.requiresAvailableRange()
+                ? "Available battery range (km):"
+                : "Max delivery distance (km, blank = no extra limit):");
+        capacity.setText(selected == null ? "" : String.valueOf(selected.maximumOrderUnits()));
+    }
+
+    private JComboBox<RestaurantChoice> restaurantChoices(int row) throws SQLException {
+        JComboBox<RestaurantChoice> restaurant = new JComboBox<RestaurantChoice>();
+        try (Connection c = DBConnection.connect(); PreparedStatement s = c.prepareStatement(
+                "SELECT restaurant_id, name FROM restaurants WHERE manager_id=? ORDER BY name")) {
+            s.setInt(1, manager.getUserId());
+            try (ResultSet r = s.executeQuery()) {
+                while (r.next()) {
+                    RestaurantChoice choice = new RestaurantChoice(r.getInt(1), r.getString(2));
+                    restaurant.addItem(choice);
+                    if (String.valueOf(choice.id).equals(value(row, 8))) restaurant.setSelectedItem(choice);
+                }
+            }
+        }
+        return restaurant;
+    }
+
+    private void selectVehicle(int row, JComboBox<DriverType> vehicle) {
+        for (int i = 0; i < vehicle.getItemCount(); i++) {
+            if (vehicle.getItemAt(i).getName().equals(drivers.getValueAt(row, 3))) {
+                vehicle.setSelectedIndex(i);
+                return;
+            }
+        }
     }
 
     /**
